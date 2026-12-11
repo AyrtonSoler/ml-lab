@@ -16,7 +16,7 @@ import time
 # package -> walk submodules too (cheap for most; torch is large, so only its top level is imported)
 PACKAGES = {"numpy": False, "pandas": False, "pyarrow": False, "scipy": True, "sklearn": True, "xgboost": True,
             "lightgbm": True, "numba": True, "pynndescent": True, "umap": True, "torch": False, "torchvision": False,
-            "PIL": False}
+            "PIL": False, "optuna": True, "sqlalchemy": False, "yaml": False}
 
 CHILD = r"""
 import importlib, json, pkgutil, sys
