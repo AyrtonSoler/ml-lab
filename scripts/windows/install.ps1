@@ -46,6 +46,19 @@ if (-not (Test-Path $EnvFile)) {
     Write-Host "== keeping existing $EnvFile"
 }
 
+Write-Host '== python 3.12 (uv managed)'
+uv python install 3.12 | Out-Null
+# uv exposes "cpython-3.12-..." as a junction; Windows refuses to traverse junctions from some logon types
+# (SSH, S4U tasks: os error 448). Point uv at the concrete versioned folder instead.
+$pyRoot = (uv python dir).Trim()
+$pyDir = Get-ChildItem -LiteralPath $pyRoot -Directory |
+    Where-Object { -not $_.LinkType -and $_.Name -match '^cpython-(3\.12\.\d+)-windows-x86_64-none$' } |
+    Sort-Object { [version]($_.Name -replace '^cpython-(3\.12\.\d+)-.*$', '$1') } -Descending |
+    Select-Object -First 1
+if (-not $pyDir) { throw "no concrete Python 3.12 found in $pyRoot" }
+$env:UV_PYTHON = Join-Path $pyDir.FullName 'python.exe'
+Write-Host "   $env:UV_PYTHON"
+
 Write-Host '== python environment (uv sync)'
 Push-Location $Backend
 try {
