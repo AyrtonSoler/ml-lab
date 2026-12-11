@@ -87,6 +87,7 @@ def _run(folders, tmp_path, ds, graph, channels=(), params=None, **train):
     tel = Tel(channels, tmp_path / "metrics.jsonl")
     tel.params.update(params or {})
     summary = nnjob.run(cfg, "cpu", tel, tmp_path, {"dataset_dir": str(folder), "dataset_kind": kind, "meta": meta})
+    tel.flush()  # the runner flushes at the end of a job; metrics are otherwise written every few seconds
     return summary, json.loads((tmp_path / "eval.json").read_text()), tel
 
 
