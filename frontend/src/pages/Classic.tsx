@@ -280,7 +280,7 @@ export function Classic({ user }: { user: User }) {
                 <div className="card"><ClassicView {...vis} /></div>
                 {vis.tree && <div className="card grow"><h3>Tree</h3><TreeView tree={vis.tree} classes={vis.points?.classes ?? null} /></div>}
               </div>
-              {report && <div className="card"><h2>Evaluation</h2><EvalReport report={report} /></div>}
+              {report && <div className="card"><h3 className="card-title">Evaluation</h3><EvalReport report={report} /></div>}
             </>
           )}
         </section>

@@ -95,7 +95,12 @@ function ticks(a: number, b: number): number[] {
   for (let v = Math.ceil(a / step) * step; v <= b + 1e-9; v += step) out.push(+v.toFixed(10))
   return out
 }
-const fmtTick = (v: number) => String(+v.toPrecision(3))
+const fmtTick = (v: number) => {
+  const a = Math.abs(v)
+  if (a >= 1e6) return `${+(v / 1e6).toPrecision(3)}M`
+  if (a >= 1e4) return `${+(v / 1e3).toPrecision(3)}k`
+  return String(+v.toPrecision(3))
+}
 
 export function dot(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, fill: string, ring?: string) {
   ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fillStyle = fill; ctx.fill()
@@ -105,3 +110,48 @@ export function dot(ctx: CanvasRenderingContext2D, x: number, y: number, r: numb
 export const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 export const fmt = (v: number, d = 2) => (Math.abs(v) >= 1e4 ? v.toExponential(1) : v.toFixed(d))
+
+/** A canvas as wide as its container and `ratio` times as tall, drawn in CSS pixels at the screen's density, so
+ *  text and points keep their real size and stay sharp whatever the layout does. */
+export function FitPlot({ ratio, draw, deps, label }: {
+  ratio: number
+  draw: (ctx: CanvasRenderingContext2D, t: Theme, w: number, h: number) => void
+  deps: unknown[]
+  label: string
+}) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  const T = useTheme()
+  const drawRef = useRef(draw)
+  drawRef.current = draw
+
+  useEffect(() => {
+    const cv = ref.current!
+    let lastW = -1
+    const paint = (force: boolean) => {
+      const w = cv.clientWidth
+      if (!w || (!force && w === lastW)) return
+      lastW = w
+      const h = Math.round(w * ratio)
+      cv.style.height = `${h}px`
+      cv.width = Math.round(w * devicePixelRatio); cv.height = Math.round(h * devicePixelRatio)
+      const ctx = cv.getContext('2d')!
+      ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0)
+      ctx.clearRect(0, 0, w, h)
+      drawRef.current(ctx, T, w, h)
+    }
+    paint(true)
+    const ro = new ResizeObserver(() => paint(false))
+    ro.observe(cv)
+    return () => ro.disconnect()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [T, ratio, ...deps])
+
+  return <canvas ref={ref} role="img" aria-label={label} className="fit-plot" />
+}
+
+/** A data range widened a little on both sides, so points never sit on the frame. */
+export function padRange(lo: number, hi: number, frac = 0.05): [number, number] {
+  if (lo === hi) return [lo - 1, hi + 1]
+  const p = (hi - lo) * frac
+  return [lo - p, hi + p]
+}

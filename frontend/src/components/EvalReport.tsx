@@ -1,6 +1,7 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { classColor, rgb } from './palette'
-import { col, colA, useTheme } from '../theme'
+import { colA, type Theme } from '../theme'
+import { FitPlot, axes, padRange } from '../learn/figure'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Report = Record<string, any>
@@ -11,8 +12,27 @@ const METRIC_NAMES: Record<string, string> = {
   accuracy: 'Accuracy', balanced_accuracy: 'Balanced accuracy', precision: 'Precision (macro)',
   recall: 'Recall (macro)', f1: 'F1 (macro)', r2: 'R²', mse: 'MSE', rmse: 'RMSE', mae: 'MAE',
 }
+const RATIO = 0.78 // every chart in the report has the same shape, so a row of them lines up
 
+/** The evaluation of a finished run: what was trained, the scores per split, then the charts. One surface, no
+ *  boxes inside boxes. */
 export function EvalReport({ report }: { report: Report }) {
+  const split = SPLIT_NAMES[report.eval_split] ?? report.eval_split
+  const figs: ReactNode[] = []
+  if (report.confusion) figs.push(<Confusion key="cm" matrix={report.confusion} classes={report.classes} split={split} />)
+  if (report.roc?.length > 0) figs.push(<Curves key="roc" title="ROC curve" metric="AUC" diagonal classes={report.classes}
+    items={report.roc.map((r: any) => ({ cls: r.class, x: r.fpr, y: r.tpr, value: r.auc }))}
+    xLabel="false positive rate" yLabel="true positive rate"
+    note="The closer a curve hugs the top-left corner, the better. The dashed line is guessing." />)
+  if (report.pr?.length > 0) figs.push(<Curves key="pr" title="Precision and recall" metric="AP" classes={report.classes}
+    items={report.pr.map((r: any) => ({ cls: r.class, x: r.recall, y: r.precision, value: r.ap }))}
+    xLabel="recall" yLabel="precision"
+    note="How precision drops as the model tries to catch more of a class. Top right is best." />)
+  if (report.residuals) figs.push(<Scatter key="avp" r={report.residuals} split={split} />)
+  if (report.residual_hist) figs.push(<ResidualHist key="res" h={report.residual_hist} />)
+  if (report.importance) figs.push(<Importance key="imp" items={report.importance} />)
+  if (report.type === 'clustering') figs.push(<ClusterStats key="cl" r={report} />)
+  if (report.type === 'embedding') figs.push(<EmbeddingStats key="emb" r={report} />)
   return (
     <div className="eval">
       <dl className="facts">
@@ -23,22 +43,25 @@ export function EvalReport({ report }: { report: Report }) {
         ))}
         <div><dt>Time</dt><dd>{report.seconds} s</dd></div>
       </dl>
-      {report.splits && <SplitTable report={report} />}
-      <div className="eval-grid">
-        {report.confusion && <Confusion matrix={report.confusion} classes={report.classes} split={report.eval_split} />}
-        {report.roc?.length > 0 && <Curves title="ROC curve" metric="AUC" items={report.roc.map((r: any) => ({
-          cls: r.class, x: r.fpr, y: r.tpr, value: r.auc,
-        }))} xLabel="false positive rate" yLabel="true positive rate" diagonal classes={report.classes} />}
-        {report.pr?.length > 0 && <Curves title="Precision–recall curve" metric="AP" items={report.pr.map((r: any) => ({
-          cls: r.class, x: r.recall, y: r.precision, value: r.ap,
-        }))} xLabel="recall" yLabel="precision" classes={report.classes} />}
-        {report.residuals && <Residuals r={report.residuals} split={report.eval_split} />}
-        {report.residual_hist && <Hist title="Residuals (actual − predicted)" h={report.residual_hist} />}
-        {report.importance && <Importance items={report.importance} />}
-        {report.type === 'clustering' && <ClusterStats r={report} />}
-        {report.type === 'embedding' && <EmbeddingStats r={report} />}
-      </div>
+      {report.splits && (
+        <section className="eval-section">
+          <h4>Scores</h4>
+          <p className="eval-note">Trust the {split.toLowerCase()} column most. The model never saw those rows while it trained.</p>
+          <SplitTable report={report} />
+        </section>
+      )}
+      {figs.length > 0 && <section className="eval-section"><div className="eval-figs">{figs}</div></section>}
     </div>
+  )
+}
+
+function Panel({ title, sub, note, children, wide }: { title: string; sub?: string; note?: ReactNode; children: ReactNode; wide?: boolean }) {
+  return (
+    <figure className={`eval-fig${wide ? ' wide' : ''}`}>
+      <h4>{title}{sub && <span className="muted"> {sub}</span>}</h4>
+      {children}
+      {note && <figcaption className="eval-note">{note}</figcaption>}
+    </figure>
   )
 }
 
@@ -66,8 +89,8 @@ function Confusion({ matrix, classes, split }: { matrix: number[][]; classes: st
   const big = names.length > 12
   const label = (c: string) => (c.length > 16 ? `${c.slice(0, 15)}…` : c)
   return (
-    <div className="card">
-      <h3 className="card-title">Confusion matrix <span className="muted">{SPLIT_NAMES[split] ?? split} set</span></h3>
+    <Panel title="Confusion matrix" sub={`${split} set`}
+      note="The diagonal counts correct answers. Any other cell shows which class was mistaken for which.">
       <div className="confusion-wrap">
         <table className={`confusion${big ? ' compact' : ''}`}>
           <thead>
@@ -81,10 +104,9 @@ function Confusion({ matrix, classes, split }: { matrix: number[][]; classes: st
                 <th title={names[i]} className="row-name">{label(names[i])}</th>
                 {row.map((v, j) => {
                   const t = v / max
-                  const ok = i === j
                   return (
                     <td key={j} title={`actual ${names[i]}, predicted ${names[j]}: ${v}`}
-                      style={{ background: ok ? colA(3, 0.12 + 0.75 * t) : v ? colA(8, 0.12 + 0.75 * t) : 'transparent' }}>
+                      style={{ background: i === j ? colA(3, 0.12 + 0.75 * t) : v ? colA(8, 0.12 + 0.75 * t) : 'transparent' }}>
                       {v || ''}
                     </td>
                   )
@@ -94,42 +116,35 @@ function Confusion({ matrix, classes, split }: { matrix: number[][]; classes: st
           </tbody>
         </table>
       </div>
-      <p className="card-sub">The diagonal counts correct answers. Any other cell shows which class was mistaken for which.</p>
-    </div>
+    </Panel>
   )
 }
 
-const CW = 360, CH = 300, PL = 46, PB = 40, PT = 10, PR = 12
+/** The plotting area inside a w×h canvas, leaving room for tick labels and axis titles. */
+const frame = (w: number, h: number) => ({ x0: 58, x1: w - 14, y0: 10, y1: h - 46 })
 
-function Curves({ title, items, xLabel, yLabel, diagonal, classes, metric }: {
+function Curves({ title, items, xLabel, yLabel, diagonal, classes, metric, note }: {
   title: string; items: { cls: number; x: number[]; y: number[]; value: number }[]
-  xLabel: string; yLabel: string; diagonal?: boolean; classes: string[] | null; metric: string
+  xLabel: string; yLabel: string; diagonal?: boolean; classes: string[] | null; metric: string; note: string
 }) {
-  const px = (x: number) => PL + x * (CW - PL - PR)
-  const py = (y: number) => CH - PB - y * (CH - PB - PT)
-  const ticks = [0, 0.5, 1]
+  const draw = (ctx: CanvasRenderingContext2D, t: Theme, w: number, h: number) => {
+    const box = frame(w, h)
+    const { sx, sy } = axes(ctx, t, box, [0, 1], [0, 1], xLabel, yLabel)
+    if (diagonal) {
+      ctx.setLineDash([5, 5]); ctx.strokeStyle = t.axis; ctx.lineWidth = 1
+      ctx.beginPath(); ctx.moveTo(sx(0), sy(0)); ctx.lineTo(sx(1), sy(1)); ctx.stroke(); ctx.setLineDash([])
+    }
+    ctx.lineWidth = 2; ctx.lineJoin = 'round'
+    for (const it of items) {
+      ctx.strokeStyle = rgb(classColor(it.cls))
+      ctx.beginPath()
+      it.x.forEach((x, i) => (i ? ctx.lineTo(sx(x), sy(it.y[i])) : ctx.moveTo(sx(x), sy(it.y[i]))))
+      ctx.stroke()
+    }
+  }
   return (
-    <div className="card">
-      <h3 className="card-title">{title}</h3>
-      <svg viewBox={`0 0 ${CW} ${CH}`} className="curve-svg" role="img" aria-label={title}>
-        <rect x={PL} y={PT} width={CW - PL - PR} height={CH - PB - PT} fill={col('canvas')} />
-        {ticks.map((t) => (
-          <g key={t}>
-            <line x1={px(t)} x2={px(t)} y1={PT} y2={CH - PB} stroke={col('grid')} />
-            <line x1={PL} x2={CW - PR} y1={py(t)} y2={py(t)} stroke={col('grid')} />
-            <text x={px(t)} y={CH - PB + 16} textAnchor="middle" className="axis">{t}</text>
-            <text x={PL - 8} y={py(t) + 4} textAnchor="end" className="axis">{t}</text>
-          </g>
-        ))}
-        {diagonal && <line x1={px(0)} y1={py(0)} x2={px(1)} y2={py(1)} stroke={col('axis')} strokeDasharray="4 4" />}
-        {items.map((it) => (
-          <polyline key={it.cls} fill="none" stroke={rgb(classColor(it.cls))} strokeWidth={2}
-            points={it.x.map((x, i) => `${px(x)},${py(it.y[i])}`).join(' ')} />
-        ))}
-        <text x={(PL + CW - PR) / 2} y={CH - 6} textAnchor="middle" className="axis-label">{xLabel}</text>
-        <text x={14} y={(PT + CH - PB) / 2} textAnchor="middle" className="axis-label"
-          transform={`rotate(-90 14 ${(PT + CH - PB) / 2})`}>{yLabel}</text>
-      </svg>
+    <Panel title={title} note={note}>
+      <FitPlot ratio={RATIO} draw={draw} deps={[items]} label={title} />
       <table className="curve-key">
         <tbody>
           {items.map((it) => (
@@ -140,73 +155,91 @@ function Curves({ title, items, xLabel, yLabel, diagonal, classes, metric }: {
           ))}
         </tbody>
       </table>
-    </div>
+    </Panel>
   )
 }
 
-function Residuals({ r, split }: { r: { actual: number[]; predicted: number[] }; split: string }) {
-  const T = useTheme()
-  const canvas = useRef<HTMLCanvasElement>(null)
-  useEffect(() => {
-    const ctx = canvas.current!.getContext('2d')!
-    const S = 240
-    ctx.fillStyle = col('canvas')
-    ctx.fillRect(0, 0, S, S)
+function Scatter({ r, split }: { r: { actual: number[]; predicted: number[] }; split: string }) {
+  const draw = (ctx: CanvasRenderingContext2D, t: Theme, w: number, h: number) => {
     const all = [...r.actual, ...r.predicted]
-    const lo = Math.min(...all), hi = Math.max(...all)
-    const p = (v: number) => 8 + ((v - lo) / (hi - lo || 1)) * (S - 16)
-    ctx.strokeStyle = col('axis')
-    ctx.setLineDash([4, 4])
-    ctx.beginPath(); ctx.moveTo(p(lo), S - p(lo)); ctx.lineTo(p(hi), S - p(hi)); ctx.stroke()
+    const range = padRange(Math.min(...all), Math.max(...all))
+    const box = frame(w, h)
+    const { sx, sy } = axes(ctx, t, box, range, range, 'actual', 'predicted')
+    ctx.save()
+    ctx.beginPath(); ctx.rect(box.x0, box.y0, box.x1 - box.x0, box.y1 - box.y0); ctx.clip()
+    ctx.setLineDash([5, 5]); ctx.strokeStyle = t.muted; ctx.lineWidth = 1.2
+    ctx.beginPath(); ctx.moveTo(sx(range[0]), sy(range[0])); ctx.lineTo(sx(range[1]), sy(range[1])); ctx.stroke()
     ctx.setLineDash([])
-    ctx.fillStyle = colA(1, 0.7)
+    const n = r.actual.length
+    const rad = n > 800 ? 2.2 : n > 150 ? 3 : 4.5
+    ctx.fillStyle = rgb(t.series[0], n > 800 ? 0.45 : n > 150 ? 0.6 : 0.85)
     for (let i = 0; i < r.actual.length; i++) {
-      ctx.beginPath(); ctx.arc(p(r.actual[i]), S - p(r.predicted[i]), 2.2, 0, Math.PI * 2); ctx.fill()
+      ctx.beginPath(); ctx.arc(sx(r.actual[i]), sy(r.predicted[i]), rad, 0, Math.PI * 2); ctx.fill()
     }
-  }, [T, r])
+    ctx.restore()
+  }
   return (
-    <div className="card">
-      <h3>Actual vs. predicted · {SPLIT_NAMES[split] ?? split}</h3>
-      <canvas ref={canvas} width={240} height={240} />
-      <p className="muted small">Points on the diagonal are perfect predictions.</p>
-    </div>
+    <Panel title="Actual against predicted" sub={`${split} set`}
+      note="Each point is one row. On the dashed line the prediction is exact. Above it the model guessed too high, below it too low.">
+      <FitPlot ratio={RATIO} draw={draw} deps={[r]} label="Actual values against the model's predictions" />
+    </Panel>
   )
 }
 
-function Hist({ title, h }: { title: string; h: { counts: number[]; edges: number[] } }) {
-  const max = Math.max(1, ...h.counts)
+function ResidualHist({ h }: { h: { counts: number[]; edges: number[] } }) {
+  const draw = (ctx: CanvasRenderingContext2D, t: Theme, w: number, hh: number) => {
+    const box = frame(w, hh)
+    const xr: [number, number] = [h.edges[0], h.edges[h.edges.length - 1]]
+    const { sx, sy } = axes(ctx, t, box, xr, [0, Math.max(1, ...h.counts) * 1.08], 'actual − predicted', 'rows')
+    ctx.fillStyle = rgb(t.series[0], 0.8)
+    h.counts.forEach((c, i) => {
+      const a = sx(h.edges[i]) + 1, b = sx(h.edges[i + 1]) - 1
+      if (c > 0) ctx.fillRect(a, sy(c), Math.max(1, b - a), sy(0) - sy(c))
+    })
+    if (xr[0] < 0 && xr[1] > 0) {
+      ctx.setLineDash([5, 5]); ctx.strokeStyle = t.text; ctx.lineWidth = 1.2
+      ctx.beginPath(); ctx.moveTo(sx(0), box.y0); ctx.lineTo(sx(0), box.y1); ctx.stroke(); ctx.setLineDash([])
+    }
+  }
   return (
-    <div className="card">
-      <h3>{title}</h3>
-      <div className="hist-bars tall">
-        {h.counts.map((c, i) => <span key={i} style={{ height: `${(100 * c) / max}%` }} title={`${fmt(h.edges[i])} … ${fmt(h.edges[i + 1])}: ${c}`} />)}
-      </div>
-      <div className="muted small spread"><span>{fmt(h.edges[0])}</span><span>{fmt(h.edges[h.edges.length - 1])}</span></div>
-    </div>
+    <Panel title="How far off the predictions are"
+      note="Errors grouped by size. A narrow peak centered on the dashed zero line is what you want.">
+      <FitPlot ratio={RATIO} draw={draw} deps={[h]} label="Histogram of prediction errors" />
+    </Panel>
   )
+}
+
+// Older runs stored the coefficient method under its Spanish name.
+const IMPORTANCE_METHOD: Record<string, string> = {
+  model: 'The model reports these itself.',
+  coefficient: 'Each bar is the size of that column\'s coefficient.',
+  '|coeficiente|': 'Each bar is the size of that column\'s coefficient.',
+  permutation: 'Each bar is how much the score drops when that column is shuffled.',
 }
 
 function Importance({ items }: { items: { feature: string; value: number; method: string }[] }) {
+  const method = items[0]?.method
   const max = Math.max(1e-12, ...items.map((i) => Math.abs(i.value)))
   return (
-    <div className="card importance">
-      <h3>Feature importance · {items[0]?.method}</h3>
-      {items.map((it) => (
-        <div key={it.feature} className="imp-row" title={String(it.value)}>
-          <span className="imp-name">{it.feature}</span>
-          <span className="imp-bar"><i style={{ width: `${(100 * Math.abs(it.value)) / max}%` }} /></span>
-          <span className="imp-val">{fmt(it.value)}</span>
-        </div>
-      ))}
-    </div>
+    <Panel title="Feature importance" wide={items.length > 12}
+      note={<>Longer bars matter more to the predictions. {method && IMPORTANCE_METHOD[method]}</>}>
+      <div className="importance">
+        {items.map((it) => (
+          <div key={it.feature} className="imp-row" title={String(it.value)}>
+            <span className="imp-name">{it.feature}</span>
+            <span className="imp-bar"><i style={{ width: `${(100 * Math.abs(it.value)) / max}%` }} /></span>
+            <span className="imp-val">{fmt(it.value)}</span>
+          </div>
+        ))}
+      </div>
+    </Panel>
   )
 }
 
 function ClusterStats({ r }: { r: Report }) {
   return (
-    <div className="card">
-      <h3>Clusters</h3>
-      <table className="metrics">
+    <Panel title="Clusters">
+      <table className="metrics wide">
         <tbody>
           <tr><td>Clusters found</td><td>{r.n_clusters}</td></tr>
           {r.noise > 0 && <tr><td>Noise points</td><td>{r.noise}</td></tr>}
@@ -223,7 +256,7 @@ function ClusterStats({ r }: { r: Report }) {
           <span key={c}><i style={{ background: rgb(classColor(Number(c))) }} />{c}: {String(n)}</span>
         ))}
       </div>
-    </div>
+    </Panel>
   )
 }
 
@@ -231,8 +264,7 @@ function EmbeddingStats({ r }: { r: Report }) {
   return (
     <>
       {r.explained && (
-        <div className="card">
-          <h3>Variance explained per component</h3>
+        <Panel title="Variance explained per component">
           <div className="hist-bars tall">
             {r.explained.map((v: number, i: number) => <span key={i} style={{ height: `${100 * v / r.explained[0]}%` }} title={`PC${i + 1}: ${(100 * v).toFixed(1)} %`} />)}
           </div>
@@ -240,11 +272,10 @@ function EmbeddingStats({ r }: { r: Report }) {
             PC1 + PC2 = {(100 * (r.explained[0] + (r.explained[1] ?? 0))).toFixed(1)} % · total {r.explained.length} comp. ={' '}
             {(100 * r.explained.reduce((a: number, b: number) => a + b, 0)).toFixed(1)} %
           </p>
-        </div>
+        </Panel>
       )}
       {r.loadings && (
-        <div className="card importance">
-          <h3>Which features make up PC1 and PC2</h3>
+        <Panel title="Which features make up PC1 and PC2"><div className="importance">
           {r.loadings.map((l: any[], c: number) => (
             <div key={c}>
               <p className="muted small">PC{c + 1}</p>
@@ -257,18 +288,17 @@ function EmbeddingStats({ r }: { r: Report }) {
               ))}
             </div>
           ))}
-        </div>
+        </div></Panel>
       )}
       {r.image_components && (
-        <div className="card">
-          <h3>Components as images</h3>
+        <Panel title="Components as images">
           <div className="components">
             {r.image_components.map((c: any, i: number) => <Component key={i} c={c} i={i} />)}
           </div>
-          <p className="muted small">Light is a positive weight, dark is negative.</p>
-        </div>
+          <p className="eval-note">Light is a positive weight, dark is negative.</p>
+        </Panel>
       )}
-      {r.points && <div className="card"><h3>Embedding</h3><p className="muted small">{r.points} points · {r.device ?? 'cpu'}</p></div>}
+      {r.points && <Panel title="Embedding"><p className="eval-note">{r.points} points, computed on {r.device ?? 'cpu'}.</p></Panel>}
     </>
   )
 }

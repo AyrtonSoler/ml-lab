@@ -427,7 +427,7 @@ export function Seq({ user }: { user: User }) {
 }
 
 function SeqReport({ report }: { report: Record<string, any> }) {
-  if (report.type === 'rows') return <div className="card"><h2>Evaluation (best weights)</h2><EvalReport report={report as any} /></div>
+  if (report.type === 'rows') return <div className="card"><h3 className="card-title">Evaluation <span className="muted">with the best weights</span></h3><EvalReport report={report as any} /></div>
   if (report.type === 'text') {
     const s = report.splits
     return (

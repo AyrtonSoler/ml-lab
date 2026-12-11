@@ -81,7 +81,9 @@ def regression(data: Data, predict: Callable) -> dict:
     y, p = data.y[eval_split], predict(data.X[eval_split])
     idx = sample_idx(len(y), 1500, 0)
     res = y - p
-    counts, edges = np.histogram(res, bins=30)
+    # Rice rule, kept between 8 and 40 bars: a small test set gets a few wide bars instead of a comb.
+    bins = int(np.clip(round(2 * len(res) ** (1 / 3)), 8, 40))
+    counts, edges = np.histogram(res, bins=bins)
     out.update(
         eval_split=eval_split,
         residuals={"actual": np.round(y[idx], 4).tolist(), "predicted": np.round(p[idx], 4).tolist()},
@@ -122,7 +124,7 @@ def importance(model, data: Data, names: list[str]) -> list[dict] | None:
     elif hasattr(model, "coef_") and np.ndim(model.coef_) >= 1:
         c = np.abs(np.asarray(model.coef_, dtype=float))
         vals = c.mean(0) if c.ndim == 2 else c
-        kind = "|coeficiente|"
+        kind = "coefficient"
     elif "val" in data.X and data.has_labels and len(names) <= 200:
         from sklearn.inspection import permutation_importance
 
