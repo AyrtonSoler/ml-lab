@@ -85,7 +85,7 @@ def prepare_tabular(df: pd.DataFrame, r: Recipe) -> Prepared:
     feats = r.features or [c for c in df.columns if c != r.target]
     missing_cols = [c for c in feats if c not in df.columns]
     if missing_cols:
-        raise ValueError(f"columnas inexistentes: {', '.join(missing_cols[:5])}")
+        raise ValueError(f"these columns do not exist: {', '.join(missing_cols[:5])}")
     if r.target in feats:
         raise ValueError("the target column cannot also be a feature")
     if not feats:
@@ -116,20 +116,34 @@ def prepare_tabular(df: pd.DataFrame, r: Recipe) -> Prepared:
 
     num = [c for c in feats if column_kind(work[c]) in ("numeric", "boolean")]
     cat = [c for c in feats if c not in num]
+    # Text columns with a different value in most rows (dates, ids, free text) have no categories to learn from,
+    # and their codes only add one huge feature. They are left out unless the features were picked by hand.
+    left_out = [] if r.features else [c for c in cat if work[c].nunique() > max(MAX_ONEHOT, len(work) // 2)]
+    if left_out:
+        cat = [c for c in cat if c not in left_out]
+        feats = [c for c in feats if c not in left_out]
+        if not feats:
+            raise ValueError(f"every feature looks like an id or free text ({', '.join(left_out[:3])}). "
+                             "Pick the features by hand to use them anyway")
     for c in num:
         work[c] = work[c].astype(float)
     for c in cat:
         work[c] = work[c].astype("string").astype(object).where(work[c].notna(), None)
 
-    scaler = {"none": "passthrough", "standard": StandardScaler(), "minmax": MinMaxScaler(),
-              "robust": RobustScaler()}[r.scaling]
+    def make_scaler():
+        return {"none": "passthrough", "standard": StandardScaler(), "minmax": MinMaxScaler(),
+                "robust": RobustScaler()}[r.scaling]
+    scaler = make_scaler()
     impute_num = {"mean": "mean", "median": "median", "most_frequent": "most_frequent", "zero": "constant",
                   "drop": "median"}[r.missing]
     num_pipe = Pipeline([("impute", SimpleImputer(strategy=impute_num, fill_value=0.0)), ("scale", scaler)])
     onehot = r.encoding == "onehot" and all(work[c].nunique() <= MAX_ONEHOT for c in cat)
     encoder = (OneHotEncoder(handle_unknown="ignore", sparse_output=False) if onehot
                else OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-1))
-    cat_pipe = Pipeline([("impute", SimpleImputer(strategy="most_frequent")), ("encode", encoder)])
+    cat_steps = [("impute", SimpleImputer(strategy="most_frequent")), ("encode", encoder)]
+    if not onehot:  # category codes run from 0 to the number of categories, so they get scaled like numbers
+        cat_steps.append(("scale", make_scaler()))
+    cat_pipe = Pipeline(cat_steps)
     ct = ColumnTransformer([("num", num_pipe, num), ("cat", cat_pipe, cat)], verbose_feature_names_out=False)
 
     splits = _split_indices(len(work), y if task == "classification" else None, r)
@@ -150,7 +164,7 @@ def prepare_tabular(df: pd.DataFrame, r: Recipe) -> Prepared:
                 fitted[attr.rstrip("_")] = {c: round(float(v), 5) for c, v in zip(num, getattr(sc, attr), strict=False)}
     prep.summary = {
         "task": task, "classes": classes, "rows_used": len(work), "rows_dropped": rows_before - len(work),
-        "numeric": num, "categorical": cat, "encoding": "onehot" if onehot else "ordinal",
+        "numeric": num, "categorical": cat, "left_out": left_out, "encoding": "onehot" if onehot else "ordinal",
         "features_out": len(names), "feature_names": names[:200],
         "splits": {k: _split_info(prep, k) for k in prep.X},
         "scaler_fitted_on": "train", "scaler_params": fitted,

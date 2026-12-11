@@ -1,8 +1,9 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import uPlot from 'uplot'
 import 'uplot/dist/uPlot.min.css'
 import { col, resolveColor, useTheme } from '../theme'
 
+/** `scale: 'y2'` puts a series in the second chart of a ChartPair. One chart never gets two y-axes. */
 export interface Series { key: string; label: string; color: string; scale?: string; width?: number }
 
 interface Props {
@@ -26,13 +27,12 @@ export function LiveChart({ title, series, data, version, height = 220, legend =
     const el = box.current!
     const opts: uPlot.Options = {
       title, width: el.clientWidth, height,
-      scales: { x: { time: false }, y2: { auto: true } },
+      scales: { x: { time: false } },
       axes: [
         { stroke: col('muted'), grid: { stroke: col('grid') } },
         { stroke: col('muted'), grid: { stroke: col('grid') } },
-        ...(series.some((s) => s.scale === 'y2') ? [{ scale: 'y2', side: 1, stroke: col('muted'), grid: { show: false } }] : []),
       ],
-      series: [{ label: 'step' }, ...series.map((s) => ({ label: s.label, stroke: resolveColor(s.color), width: s.width ?? 1.6, scale: s.scale ?? 'y', spanGaps: true }))],
+      series: [{ label: 'step' }, ...series.map((s) => ({ label: s.label, stroke: resolveColor(s.color), width: s.width ?? 1.6, spanGaps: true }))],
       legend: { show: legend, live: true },
       // When the cursor is not over the plot, the legend shows the latest values instead of "--".
       hooks: { setLegend: [(u) => { if (u.cursor.idx == null) showLast(u) }], ready: [showLast] },
@@ -55,6 +55,23 @@ export function LiveChart({ title, series, data, version, height = 220, legend =
   }, [version, data, series])
 
   return <div ref={box} className="chart" />
+}
+
+/** Series that measure different things go in two charts side by side instead of sharing one with two axes. */
+export function ChartPair({ titles, series, data, version }: {
+  titles: [string, string]; series: Series[]; data: Props['data']; version: number
+}) {
+  const first = useMemo(() => series.filter((s) => s.scale !== 'y2'), [series])
+  const second = useMemo(() => series.filter((s) => s.scale === 'y2'), [series])
+  if (!second.length || !first.length) {
+    return <div className="card"><LiveChart title={first.length ? titles[0] : titles[1]} series={series} data={data} version={version} /></div>
+  }
+  return (
+    <div className="charts2">
+      <div className="card"><LiveChart title={titles[0]} series={first} data={data} version={version} /></div>
+      <div className="card"><LiveChart title={titles[1]} series={second} data={data} version={version} /></div>
+    </div>
+  )
 }
 
 // Write each series' latest value into the legend (training and validation are logged at different steps,

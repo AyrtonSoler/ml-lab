@@ -104,6 +104,7 @@ export function PreparePanel({ ds }: { ds: DatasetDetail }) {
                 {' · '}{res.numeric.length} numeric, {res.categorical.length} categorical ({res.encoding})
                 {' → '}<b>{res.features_out}</b> input features
                 {res.rows_dropped > 0 && ` · ${res.rows_dropped} rows dropped`}
+                {res.left_out?.length > 0 && ` · left out ${res.left_out.join(', ')} (a different value in most rows)`}
               </p>
               {res.preview.rows.length > 0 && (
                 <div className="preview">

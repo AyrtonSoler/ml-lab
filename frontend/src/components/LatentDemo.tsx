@@ -3,7 +3,7 @@ import { api, type DatasetRow, type JsonSchemaProp, type User } from '../api'
 import { useOpenRun } from '../nav'
 import { describeError } from '../pages/Nets'
 import { ACTIVE, useRuns } from '../useRun'
-import { LiveChart, type Series } from './LiveChart'
+import { ChartPair, type Series } from './LiveChart'
 import { Pixels } from './NetViews'
 import { classColor } from './palette'
 import { RunActions } from './RunActions'
@@ -17,7 +17,7 @@ interface ManifoldMsg { step: number; grid: number; shape: number[]; tiles: stri
 const HIDE = new Set(['dataset', 'hidden', 'seed', 'gpu_priority', 'max_rows'])
 function seriesFor(keys: string[]): Series[] {
   const names: Record<string, [string, string]> = {
-    recon: ['reconstruction', col('c8')], val_recon: ['reconstruction (val.)', col('c2')], kl: ['KL', col('c7')], val_kl: ['KL (val.)', col('c7')],
+    recon: ['reconstruction', col('c8')], val_recon: ['reconstruction (val.)', col('c2')], kl: ['KL', col('c7')], val_kl: ['KL (val.)', col('c2')],
   }
   return keys.filter((k) => k in names).map((k) => ({ key: k, label: names[k][0], color: names[k][1], scale: k.includes('kl') ? 'y2' : undefined }))
 }
@@ -98,7 +98,7 @@ export function LatentDemo({ user }: { user: User }) {
             </div>
             {R.notice && <div className="card warn small">{R.notice}</div>}
             {run.status === 'failed' && <div className="card error">{String(run.summary?.error ?? R.error ?? 'failed')}</div>}
-            {R.series.length > 0 && <div className="card"><LiveChart title="Reconstruction error and KL divergence" series={R.series} data={R.cols.current} version={R.version} /></div>}
+            {R.series.length > 0 && <ChartPair titles={['Reconstruction error', 'KL divergence']} series={R.series} data={R.cols.current} version={R.version} />}
             <div className="row">
               <div className="card">
                 <h3>Latent map <span className="muted small">Each point is one validation image{Number(run.config.latent) > 2 ? ' (first 2 dimensions)' : ''}</span></h3>

@@ -3,7 +3,7 @@ import { api, type JsonSchemaProp, type User } from '../api'
 import { useOpenRun } from '../nav'
 import { describeError } from '../pages/Nets'
 import { ACTIVE, useRuns } from '../useRun'
-import { LiveChart, type Series } from './LiveChart'
+import { ChartPair, type Series } from './LiveChart'
 import { RunActions } from './RunActions'
 import { SchemaForm, schemaDefaults } from './SchemaForm'
 import { col, colA, useTheme } from '../theme'
@@ -142,8 +142,8 @@ export function RLDemo({ user }: { user: User }) {
               <RunActions run={run} onDeleted={() => { R.select(null); R.refreshRuns() }} />
             </div>
             {run.status === 'failed' && <div className="card error">{String(run.summary?.error ?? R.error ?? 'failed')}</div>}
-            {R.series.length > 0 && <div className="card"><LiveChart title={run.config.algo === 'neuro' ? 'Score per generation' : 'Reward per game (moving average)'}
-              series={R.series} data={R.cols.current} version={R.version} /></div>}
+            {R.series.length > 0 && <ChartPair titles={[run.config.algo === 'neuro' ? 'Score per generation' : 'Reward per game (moving average)',
+              run.config.algo === 'ppo' ? 'Policy entropy' : 'Exploration rate ε']} series={R.series} data={R.cols.current} version={R.version} />}
             {ep ? <Replay ep={ep} live={ACTIVE.has(run.status)} /> : <div className="card muted small">Waiting for the first game…</div>}
             {pop && <div className="card"><h3>Population <span className="muted small">Generation {pop.generation}: each individual's score, best first. Green marks the elites that carry over unchanged.</span></h3>
               <PopulationView pop={pop} /></div>}

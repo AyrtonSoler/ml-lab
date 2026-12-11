@@ -7,7 +7,7 @@ import { useOpenRun } from '../nav'
 import { CompareView } from '../components/CompareView'
 import { EvalReport } from '../components/EvalReport'
 import { fmtParams } from '../components/LayerEditor'
-import { LiveChart, type Series } from '../components/LiveChart'
+import { ChartPair, type Series } from '../components/LiveChart'
 import { RunActions } from '../components/RunActions'
 import { SchemaForm, schemaDefaults } from '../components/SchemaForm'
 import {
@@ -232,6 +232,8 @@ export function Seq({ user }: { user: User }) {
   const blocked = avail ? !avail.you_can_train : false
   const runMode: Mode | null = (run?.summary?.mode as Mode | undefined) ?? (report?.mode as Mode | undefined)
     ?? (live.forecast ? 'forecast' : live.generate || live.embedding ? 'text' : live.hidden?.image || live.attention?.image ? 'rows' : null)
+  // Text runs plot bits per character, so the raw loss columns would only repeat them.
+  const seqSeries = useMemo(() => series.filter((s) => runMode !== 'text' || !s.key.endsWith('_loss')), [series, runMode])
   const arch = String(model.arch ?? 'lstm')
   const modelProps = schema ? Object.fromEntries(Object.entries(schema.model).filter(([k]) =>
     !(k === 'heads' && arch !== 'transformer') && !(k === 'embed' && (arch === 'transformer' || mode !== 'text')))) : null
@@ -390,8 +392,9 @@ export function Seq({ user }: { user: User }) {
               {run.status === 'failed' && <div className="card error">{String(run.summary?.error ?? error ?? 'failed')}</div>}
               {logs.length > 0 && ACTIVE.has(run.status) && <div className="card small muted">{logs[logs.length - 1]}</div>}
               {series.length > 0 && (
-                <div className="card"><LiveChart title={runMode === 'text' ? 'Bits per character (lower is better)' : runMode === 'rows' ? 'Loss and accuracy' : 'Squared error (normalized) and RMSE'}
-                  series={series.filter((s) => runMode !== 'text' || !s.key.endsWith('_loss'))} data={cols.current} version={version} /></div>
+                <ChartPair titles={runMode === 'text' ? ['Bits per character (lower is better)', 'Accuracy']
+                  : runMode === 'rows' ? ['Loss', 'Accuracy'] : ['Squared error (normalized)', 'RMSE']}
+                  series={seqSeries} data={cols.current} version={version} />
               )}
               {runMode === 'text' && (live.generate || ACTIVE.has(run.status)) && (
                 <div className="card"><h3>What it writes now {live.generate && <span className="muted small">(step {live.generate.step})</span>}</h3>
