@@ -309,3 +309,35 @@ td.cfg { max-width: 360px; }
 table.trials tr.best td { background: #facc1514; }
 table.trials td, table.trials th { font-size: 12px; padding: 3px 8px; }
 .search .importance { margin: 10px 0; max-width: 520px; }
+
+/* ---------------------------------------------------------------- F4: text and sequences */
+pre.textview { white-space: pre-wrap; word-break: break-word; font-size: 12px; line-height: 1.45; max-height: 560px; overflow: auto;
+  background: #0b1220; padding: 10px 12px; border-radius: 8px; margin: 8px 0; }
+pre.textview.short { max-height: 260px; }
+.charbars { display: flex; align-items: flex-end; gap: 2px; height: 110px; padding-bottom: 18px; margin-bottom: 14px; overflow-x: auto; }
+.charbars > div { position: relative; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; min-width: 14px; }
+.charbars .bar { width: 10px; background: var(--accent); border-radius: 2px 2px 0 0; min-height: 1px; }
+.charbars code { position: absolute; bottom: -17px; font-size: 10px; color: var(--muted); }
+.kind.text { color: #f472b6; }
+.hm-wrap { overflow-x: auto; }
+.token-row { display: flex; font-family: ui-monospace, monospace; font-size: 11px; color: var(--muted); }
+.token-row span { text-align: center; overflow: hidden; flex: none; }
+.token-row span.on { color: #fff; background: #334155; border-radius: 2px; }
+svg.gates { display: block; background: #0b1220; border-radius: 6px; }
+.att-grid { display: grid; gap: 6px; margin: 8px 0; justify-content: start; }
+.att-grid > div { display: flex; flex-direction: column; align-items: center; cursor: pointer; padding: 3px; border-radius: 6px; border: 1px solid transparent; }
+.att-grid > div.on { border-color: var(--accent); }
+.att-text { font-family: ui-monospace, monospace; font-size: 14px; line-height: 1.9; word-break: break-all; }
+.att-text span { padding: 1px 1px; border-radius: 2px; cursor: default; }
+.att-text span.query { outline: 2px solid var(--accent); }
+svg.forecast { width: 100%; height: auto; background: #0b1220; border-radius: 8px; }
+svg.forecast .axis, svg.embedding text.axis { fill: #64748b; font-size: 10px; }
+svg.embedding { width: 100%; max-width: 560px; background: #0b1220; border-radius: 8px; font-family: ui-monospace, monospace; font-size: 12px; }
+pre.textview.gen .tok { border-radius: 2px; cursor: default; }
+pre.textview.gen .tok.on { outline: 1px solid #fff; }
+.topk { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; min-height: 26px; }
+.topk .cand { display: inline-flex; align-items: center; gap: 4px; }
+.topk .cand.on code { color: var(--accent); }
+.topk .bar { display: inline-block; height: 8px; background: var(--accent); border-radius: 2px; }
+table.metrics td.good { color: #34d399; } table.metrics td.bad { color: #f87171; }
+textarea.prompt { font-family: ui-monospace, monospace; font-size: 13px; resize: vertical; min-height: 38px; }

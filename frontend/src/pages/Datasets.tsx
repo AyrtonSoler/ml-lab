@@ -5,9 +5,13 @@ import { DataTable } from '../components/DataTable'
 import { Editor2D } from '../components/Editor2D'
 import { ImageGrid } from '../components/ImageGrid'
 import { PreparePanel } from '../components/PreparePanel'
+import { TextView } from '../components/TextView'
 import { CorrHeatmap, Scatter } from '../components/Scatter'
 
-type View = 'summary' | 'table' | 'relations' | 'images' | 'prepare'
+type View = 'summary' | 'table' | 'relations' | 'images' | 'prepare' | 'text'
+
+const ICON: Record<string, string> = { image: '▦', tabular: '☰', text: '¶' }
+const KIND_NAME: Record<string, string> = { image: 'imágenes', tabular: 'tabla', text: 'texto' }
 
 export function playgroundReady(ds: DatasetDetail): boolean {
   const p = ds.profile
@@ -25,6 +29,7 @@ export function Datasets({ user, onTrain }: { user: User; onTrain: (datasetId: s
   const [upload, setUpload] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [dragOver, setDragOver] = useState(false)
+  const [asText, setAsText] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
 
   const refresh = useCallback(() => api.datasets().then(setList).catch(() => {}), [])
@@ -42,7 +47,9 @@ export function Datasets({ user, onTrain }: { user: User; onTrain: (datasetId: s
     setDetail(null)
     api.dataset(selected).then((d) => {
       setDetail(d)
-      setView((v) => (d.kind === 'image' && (v === 'table' || v === 'relations') ? 'images' : d.kind === 'tabular' && v === 'images' ? 'table' : v))
+      setView((v) => (d.kind === 'text' ? (v === 'text' ? v : 'summary')
+        : d.kind === 'image' && (v === 'table' || v === 'relations' || v === 'text') ? 'images'
+        : d.kind === 'tabular' && (v === 'images' || v === 'text') ? 'table' : v))
     }).catch((e) => setError(e.message))
   }, [selected])
 
@@ -51,7 +58,7 @@ export function Datasets({ user, onTrain }: { user: User; onTrain: (datasetId: s
   async function sendFile(f: File) {
     setError(null); setUpload(0)
     try {
-      const ds = await api.upload(f, setUpload)
+      const ds = await api.upload(f, setUpload, asText)
       await refresh(); open(ds.id)
     } catch (e) { setError(e instanceof ApiError ? e.message : String(e)) } finally { setUpload(null) }
   }
@@ -90,8 +97,9 @@ export function Datasets({ user, onTrain }: { user: User; onTrain: (datasetId: s
         <section className={`card dropzone ${dragOver ? 'over' : ''}`}
           onDragOver={(e) => { e.preventDefault(); setDragOver(true) }} onDragLeave={() => setDragOver(false)} onDrop={onDrop}>
           <h2>Cargar datos</h2>
-          <p className="muted small">Arrastra un archivo aquí: CSV, TSV, Parquet, NPZ o un ZIP de imágenes con una carpeta por clase.</p>
-          <input ref={fileInput} type="file" hidden accept=".csv,.tsv,.txt,.parquet,.npz,.zip"
+          <p className="muted small">Arrastra un archivo aquí: CSV, TSV, Parquet, NPZ o un ZIP de imágenes con una carpeta por clase.
+            Para modelos de lenguaje, sube un texto en UTF-8 marcando «es texto».</p>
+          <input ref={fileInput} type="file" hidden accept={asText ? '.txt,.md,.py,.json,.csv,.tsv' : '.csv,.tsv,.txt,.parquet,.npz,.zip'}
             onChange={(e) => { const f = e.target.files?.[0]; if (f) sendFile(f); e.target.value = '' }} />
           <div className="row-controls">
             <button onClick={() => fileInput.current?.click()} disabled={upload !== null}>
@@ -99,6 +107,8 @@ export function Datasets({ user, onTrain }: { user: User; onTrain: (datasetId: s
             </button>
             <button className="ghost" onClick={() => { setCreating(true); setSelected(null) }}>✎ Crear 2D</button>
           </div>
+          <label className="check small"><input type="checkbox" checked={asText} onChange={(e) => setAsText(e.target.checked)} />
+            es texto (para modelos de lenguaje)</label>
           {list?.quota_bytes && (
             <small className="muted">Espacio usado: {mb(list.usage_bytes)} de {mb(list.quota_bytes)}</small>
           )}
@@ -109,7 +119,7 @@ export function Datasets({ user, onTrain }: { user: User; onTrain: (datasetId: s
           <ul>
             {list?.builtin.map((b) => (
               <li key={b.key} className={selected === b.id ? 'active' : ''} onClick={() => loadBuiltin(b)} title={b.description}>
-                <span className={`kind ${b.kind}`}>{b.kind === 'image' ? '▦' : '☰'}</span>
+                <span className={`kind ${b.kind}`}>{ICON[b.kind] ?? '☰'}</span>
                 <span className="grow">{b.name}</span>
                 {b.status === 'ready' && <span className="dot done" />}
                 {b.status === 'available' && (
@@ -125,7 +135,7 @@ export function Datasets({ user, onTrain }: { user: User; onTrain: (datasetId: s
           <ul>
             {own.map((d) => (
               <li key={d.id} className={selected === d.id ? 'active' : ''} onClick={() => open(d.id)}>
-                <span className={`kind ${d.kind}`}>{d.kind === 'image' ? '▦' : '☰'}</span>
+                <span className={`kind ${d.kind}`}>{ICON[d.kind] ?? '☰'}</span>
                 <span className="grow">{d.name}</span>
                 {user.role === 'admin' && d.owner && d.owner !== user.username && <span className="tag">{d.owner}</span>}
                 <span className="muted small">{d.rows.toLocaleString()}</span>
@@ -149,9 +159,9 @@ export function Datasets({ user, onTrain }: { user: User; onTrain: (datasetId: s
           <>
             <div className="card toolbar">
               <strong>{detail.name}</strong>
-              <span className="tag">{detail.kind === 'image' ? 'imágenes' : 'tabla'}</span>
+              <span className="tag">{KIND_NAME[detail.kind]}</span>
               <span className="muted small">
-                {detail.rows.toLocaleString()} {detail.kind === 'image' ? 'imágenes' : 'filas'}
+                {detail.kind === 'text' ? `${(detail.meta.chars ?? 0).toLocaleString()} caracteres · ${detail.meta.vocab} distintos` : `${detail.rows.toLocaleString()} ${detail.kind === 'image' ? 'imágenes' : 'filas'}`}
                 {detail.kind === 'tabular' && ` · ${detail.cols} columnas`} · {mb(detail.size_bytes)} · {detail.source}
               </span>
               <div className="spacer" />
@@ -164,6 +174,7 @@ export function Datasets({ user, onTrain }: { user: User; onTrain: (datasetId: s
             <div className="tabs">
               {(detail.kind === 'tabular'
                 ? [['summary', 'Resumen'], ['table', 'Tabla'], ['relations', 'Relaciones'], ['prepare', 'Preparar']]
+                : detail.kind === 'text' ? [['summary', 'Resumen'], ['text', 'Texto']]
                 : [['summary', 'Resumen'], ['images', 'Imágenes'], ['prepare', 'Preparar']]
               ).map(([k, l]) => <button key={k} className={view === k ? 'tab active' : 'tab'} onClick={() => setView(k as View)}>{l}</button>)}
             </div>
@@ -190,6 +201,9 @@ export function Datasets({ user, onTrain }: { user: User; onTrain: (datasetId: s
                   unique: detail.profile.classes?.length ?? 0, top: detail.profile.classes }]} />
               </div>
             )}
+            {detail.kind === 'text' && (view === 'summary' || view === 'text') && (
+              <div className="card"><TextView ds={detail} full={view === 'text'} /></div>
+            )}
             {view === 'table' && detail.kind === 'tabular' && (
               <div className="card"><DataTable id={detail.id} total={detail.rows} columns={allCols} /></div>
             )}
@@ -208,7 +222,7 @@ export function Datasets({ user, onTrain }: { user: User; onTrain: (datasetId: s
             {view === 'images' && detail.kind === 'image' && (
               <div className="card"><ImageGrid id={detail.id} classes={detail.profile.classes ?? []} /></div>
             )}
-            {view === 'prepare' && <PreparePanel key={detail.id} ds={detail} />}
+            {view === 'prepare' && detail.kind !== 'text' && <PreparePanel key={detail.id} ds={detail} />}
           </>
         )}
       </section>

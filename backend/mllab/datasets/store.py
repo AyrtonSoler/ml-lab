@@ -247,6 +247,8 @@ class DatasetStore:
         return {"total": len(text), "offset": offset, "text": text[offset: offset + limit]}
 
     def prepare(self, ds: dict, recipe: Recipe) -> dict:
+        if ds["kind"] == "text":
+            raise ValueError("los textos no se preparan: el modelo de secuencias los lee tal cual")
         if ds["kind"] == "tabular":
             return prepare_tabular(self.frame(ds), recipe).summary
         return prepare_images(self.folder(ds), ds["meta"], recipe)

@@ -79,7 +79,7 @@ export function Nets({ user }: { user: User }) {
   }, [socket, refreshRuns])
 
   const loadDatasets = useCallback(() => {
-    api.datasets().then((l) => { setDatasets(l.datasets); setDsId((cur) => cur || l.datasets[0]?.id || '') }).catch(() => {})
+    api.datasets().then((l) => { const usable = l.datasets.filter((d) => d.kind !== 'text'); setDatasets(usable); setDsId((cur) => cur || usable[0]?.id || '') }).catch(() => {})
   }, [])
   useEffect(loadDatasets, [loadDatasets])
 
@@ -474,7 +474,7 @@ function headline(r: Run): string {
   return r.status
 }
 
-function describeError(e: unknown): string {
+export function describeError(e: unknown): string {
   if (e instanceof ApiError) {
     if (Array.isArray(e.detail)) return e.detail.map((d: { loc?: string[]; msg?: string }) => `${d.loc?.slice(-1)[0]}: ${d.msg}`).join('; ')
     if (e.detail && typeof e.detail === 'object' && 'message' in (e.detail as object)) return String((e.detail as { message: string }).message)

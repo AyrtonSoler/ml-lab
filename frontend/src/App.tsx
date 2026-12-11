@@ -3,11 +3,12 @@ import { api, type Devices, type User } from './api'
 import { BackendPicker } from './components/BackendPicker'
 import { Classic } from './pages/Classic'
 import { Nets } from './pages/Nets'
+import { Seq } from './pages/Seq'
 import { Datasets } from './pages/Datasets'
 import { Lab } from './pages/Lab'
 import { Login } from './pages/Login'
 
-type Page = 'train' | 'classic' | 'nets' | 'datasets'
+type Page = 'train' | 'classic' | 'nets' | 'seq' | 'datasets'
 
 export default function App() {
   const [user, setUser] = useState<User | null | undefined>(undefined)
@@ -34,6 +35,7 @@ export default function App() {
           <button className={page === 'train' ? 'tab active' : 'tab'} onClick={() => setPage('train')}>Red 2D</button>
           <button className={page === 'classic' ? 'tab active' : 'tab'} onClick={() => setPage('classic')}>Clásico</button>
           <button className={page === 'nets' ? 'tab active' : 'tab'} onClick={() => setPage('nets')}>Redes</button>
+          <button className={page === 'seq' ? 'tab active' : 'tab'} onClick={() => setPage('seq')}>Secuencias</button>
           <button className={page === 'datasets' ? 'tab active' : 'tab'} onClick={() => setPage('datasets')}>Datasets</button>
         </nav>
         <DeviceBadge devices={devices} />
@@ -50,6 +52,9 @@ export default function App() {
       </div>
       <div hidden={page !== 'nets'}>
         <Nets user={user} />
+      </div>
+      <div hidden={page !== 'seq'}>
+        <Seq user={user} />
       </div>
       <div hidden={page !== 'datasets'}>
         <Datasets user={user} onTrain={(id) => { setTrainDataset(id); setPage('train') }} />

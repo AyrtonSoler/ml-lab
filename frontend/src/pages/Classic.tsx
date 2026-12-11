@@ -65,8 +65,9 @@ export function Classic({ user }: { user: User }) {
 
   const loadDatasets = useCallback(() => {
     api.datasets().then((l) => {
-      setDatasets(l.datasets)
-      setDsId((cur) => cur || l.datasets[0]?.id || '')
+      const usable = l.datasets.filter((d) => d.kind !== 'text')
+      setDatasets(usable)
+      setDsId((cur) => cur || usable[0]?.id || '')
     }).catch(() => {})
   }, [])
   useEffect(loadDatasets, [loadDatasets])

@@ -42,12 +42,13 @@ export interface DatasetRow {
   owner_id: number | null
   owner?: string | null
   name: string
-  kind: 'tabular' | 'image'
+  kind: 'tabular' | 'image' | 'text'
   source: string
   rows: number
   cols: number
   size_bytes: number
-  meta: { target?: string | null; classes?: string[]; shape?: number[]; predefined_split?: boolean; description?: string }
+  meta: { target?: string | null; classes?: string[]; shape?: number[]; predefined_split?: boolean; description?: string
+    series?: { value: string; time: string }; chars?: number; vocab?: number }
   created_at: number
 }
 
@@ -64,7 +65,9 @@ export interface ColumnProfile {
 }
 
 export interface Profile {
-  kind: 'tabular' | 'image'
+  kind: 'tabular' | 'image' | 'text'
+  chars?: number; lines?: number; words?: number; vocab?: number; unigram_bits?: number; sample?: string
+  chars_top?: { ch: string; count: number }[]
   rows: number
   columns?: ColumnProfile[]
   correlation?: { columns: string[]; matrix: (number | null)[][] } | null
@@ -114,6 +117,13 @@ export type InferResult =
   | { ok: true; layers: InferRow[]; params: number; input: number[]; output: number[]; task: string; vram_mib: number
       free_vram_mib: number | null; total_vram_mib: number | null; lease_available: boolean }
   | { ok: false; error: string; path: string; input: number[]; task: string }
+
+export interface SeqInfer {
+  mode: 'text' | 'forecast' | 'rows'; block: number; n_in: number; n_out: number; params: number; vram_mib: number
+  free_vram_mib: number | null; total_vram_mib: number | null; lease_available: boolean; column?: string
+}
+export interface GenStep { ch: string; p: number; top: [string, number][] }
+export interface Generation { prompt: string; text: string; steps?: GenStep[] }
 
 export class ApiError extends Error {
   status: number
@@ -186,10 +196,16 @@ export const api = {
   setTarget: (id: string, target: string | null) => request<DatasetDetail>('POST', `/api/datasets/${id}/target`, { target }),
   prepare: (id: string, recipe: Recipe) => request<Record<string, any>>('POST', `/api/datasets/${id}/prepare`, recipe),
   deleteDataset: (id: string) => request('DELETE', `/api/datasets/${id}`),
-  upload(file: File, onProgress: (frac: number) => void): Promise<DatasetRow> {
+  text: (id: string, offset = 0, limit = 4000) =>
+    request<{ total: number; offset: number; text: string }>('GET', `/api/datasets/${id}/text?offset=${offset}&limit=${limit}`),
+  seqSchema: () => request<{ model: { properties: Record<string, JsonSchemaProp> }; train: { properties: Record<string, JsonSchemaProp> } }>('GET', '/api/seq/schema'),
+  seqInfer: (cfg: Record<string, unknown>) => request<SeqInfer>('POST', '/api/seq/infer', cfg),
+  generate: (run: string, body: { prompt: string; length: number; temperature: number; top_k: number }) =>
+    request<Generation>('POST', `/api/runs/${run}/generate`, body),
+  upload(file: File, onProgress: (frac: number) => void, asText = false): Promise<DatasetRow> {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest()
-      xhr.open('POST', `/api/datasets/upload?${new URLSearchParams({ filename: file.name })}`)
+      xhr.open('POST', `/api/datasets/upload?${new URLSearchParams({ filename: file.name, ...(asText ? { as_text: 'true' } : {}) })}`)
       xhr.setRequestHeader('content-type', 'application/octet-stream')
       if (csrf) xhr.setRequestHeader('x-csrf-token', csrf)
       xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total)

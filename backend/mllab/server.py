@@ -271,6 +271,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             ds = st.datasets.get(u, ds_id)
             if ds is None:
                 raise HTTPException(404, "dataset not found")
+            if ds["kind"] == "text" and body.kind != "seq":
+                raise HTTPException(422, "los datasets de texto se entrenan en Secuencias")
             if jobs.input_mode(body.kind) == "dataset":
                 ds_inputs = {"dataset_dir": str(st.datasets.folder(ds)), "dataset_kind": ds["kind"],
                              "meta": ds["meta"]}
