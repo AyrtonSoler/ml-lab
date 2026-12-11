@@ -95,9 +95,13 @@ class JobManager:
         proc = _ctx.Process(target=job_entry, name=f"mllab-{run_id}", daemon=True,
                             args=(run_id, kind, config, device, str(run_dir), out_q, cmd_q))
         handle = JobHandle(run_id, owner_id, owner_is_admin, kind, device, proc, out_q, cmd_q)
+        try:
+            proc.start()
+        except Exception:
+            self.db.update_run(run_id, "failed", summary={"error": "could not start the job process"}, ended=True)
+            raise
         with self._lock:
             self.jobs[run_id] = handle
-        proc.start()
         threading.Thread(target=self._pump, args=(handle,), name=f"pump-{run_id}", daemon=True).start()
         return run_id
 
