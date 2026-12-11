@@ -27,15 +27,15 @@ class Config(BaseModel):
     model_config = {"extra": "forbid"}
 
     dataset: str = Field(pattern=r"^[a-zA-Z0-9_-]+$", max_length=64)
-    variant: Literal["vae", "ae"] = Field("vae", description="Variante")
-    latent: int = Field(2, ge=2, le=64, description="Dimensiones del espacio latente")
+    variant: Literal["vae", "ae"] = Field("vae", description="Variant")
+    latent: int = Field(2, ge=2, le=64, description="Latent dimensions")
     hidden: list[Annotated[int, Field(ge=8, le=4096)]] = Field(default_factory=lambda: [512, 256], min_length=1,
-                                                               max_length=4, description="Capas ocultas")
-    beta: float = Field(1.0, ge=0, le=20, description="Peso β de la divergencia KL (VAE)")
-    epochs: int = Field(20, ge=1, le=500, description="Épocas")
+                                                               max_length=4, description="Hidden layers")
+    beta: float = Field(1.0, ge=0, le=20, description="Weight β of the KL term (VAE)")
+    epochs: int = Field(20, ge=1, le=500, description="Epochs")
     lr: float = Field(1e-3, gt=0, le=1, description="Learning rate")
-    batch_size: int = Field(256, ge=8, le=8192, description="Tamaño de lote")
-    max_rows: int | None = Field(None, ge=100, le=200_000, description="Máximo de imágenes")
+    batch_size: int = Field(256, ge=8, le=8192, description="Batch size")
+    max_rows: int | None = Field(None, ge=100, le=200_000, description="Max images")
     seed: int = Field(0, ge=0, le=2**31 - 1)
     gpu_priority: bool = False
 
@@ -88,11 +88,11 @@ def run(cfg: Config, device: str, tel: Telemetry, run_dir: Path, inputs: dict | 
     from .nn import wait_for_vram
 
     if not inputs or inputs.get("dataset_kind") != "image":
-        raise ValueError("el autoencoder necesita un dataset de imágenes")
+        raise ValueError("the autoencoder needs an image dataset")
     if inputs.get("wait_vram_mib") and device == "cuda":
         wait_for_vram(int(inputs["wait_vram_mib"]), tel)
     torch.manual_seed(cfg.seed)
-    tel.log("Cargando imágenes…")
+    tel.log("Loading images…")
     d = nndata.load(inputs, Recipe(), cfg.max_rows, cfg.seed)
     shape = d.input_shape
     n_pix = math.prod(shape)
@@ -103,8 +103,8 @@ def run(cfg: Config, device: str, tel: Telemetry, run_dir: Path, inputs: dict | 
     params = sum(p.numel() for p in model.parameters())
     opt = torch.optim.Adam(model.parameters(), lr=cfg.lr)
     vae = cfg.variant == "vae"
-    tel.log(f"{'VAE' if vae else 'Autoencoder'}: {n_pix} píxeles → {' → '.join(map(str, cfg.hidden))} → "
-            f"{cfg.latent} dimensiones latentes · {params:,} parámetros")
+    tel.log(f"{'VAE' if vae else 'Autoencoder'}: {n_pix} pixels → {' → '.join(map(str, cfg.hidden))} → "
+            f"{cfg.latent} latent dimensions · {params:,} parameters")
     (run_dir / "model.json").write_text(json.dumps({"variant": cfg.variant, "latent": cfg.latent, "hidden": cfg.hidden,
                                                     "shape": list(shape), "classes": d.classes}), encoding="utf-8")
     probe_n = min(1500, len(yv))
@@ -228,7 +228,7 @@ def load_decoder(run_dir: Path):
     model = build(meta, math.prod(meta["shape"]))
     ckpt = next((run_dir / f for f in ("best.pt", "last.pt") if (run_dir / f).is_file()), None)
     if ckpt is None:
-        raise FileNotFoundError("sin pesos")
+        raise FileNotFoundError("no weights")
     model.load_state_dict(torch.load(ckpt, map_location="cpu", weights_only=True))
     model.eval()
     return model, meta

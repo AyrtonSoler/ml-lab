@@ -30,9 +30,9 @@ class Config(BaseModel):
     dataset: str = Field(pattern=r"^[a-zA-Z0-9_-]+$", max_length=64)
     recipe: Recipe = Field(default_factory=Recipe)
     delay_ms: int | None = Field(
-        None, ge=0, le=3000, description="Pausa entre pasos visibles (None = la del algoritmo)"
+        None, ge=0, le=3000, description="Pause between visible steps (None = the algorithm's default)"
     )
-    max_rows: int = Field(20000, ge=100, le=200000, description="Máximo de filas a usar (muestra aleatoria)")
+    max_rows: int = Field(20000, ge=100, le=200000, description="Max rows to use (random sample)")
 
     @model_validator(mode="after")
     def _check(self):
@@ -66,7 +66,7 @@ class _Recorder:
 
 def run(cfg: Config, device: str, tel: Telemetry, run_dir: Path, inputs: dict | None = None) -> dict:
     if not inputs or "dataset_dir" not in inputs:
-        raise ValueError("este trabajo necesita un dataset")
+        raise ValueError("this job needs a dataset")
     algo = ALGORITHMS[cfg.algo]
     rec = _Recorder(tel)
     recipe = cfg.recipe
@@ -75,25 +75,23 @@ def run(cfg: Config, device: str, tel: Telemetry, run_dir: Path, inputs: dict | 
     seed = recipe.seed
 
     t0 = time.monotonic()
-    tel.log(f"Cargando datos ({inputs['dataset_kind']})…")
+    tel.log(f"Loading data ({inputs['dataset_kind']})…")
     data = load(inputs, recipe, cfg.max_rows, seed)
     if data.task not in algo.tasks:
-        need = {"classification": "clasificación", "regression": "regresión"}
         if data.task == "none":
-            raise ValueError(f"{algo.name} necesita una columna objetivo: elígela en la receta")
+            raise ValueError(f"{algo.name} needs a target column. Choose one above")
         raise ValueError(
-            f"{algo.name} no sirve para {need.get(data.task, data.task)}; admite: "
-            f"{', '.join(need.get(t, t) for t in sorted(algo.tasks))}"
+            f"{algo.name} cannot do {data.task}. It handles {' and '.join(sorted(algo.tasks))}"
         )
     if data.task == "classification" and len(data.classes or []) < 2:
-        raise ValueError("se necesitan al menos 2 clases")
+        raise ValueError("at least 2 classes are needed")
 
     view = View(data.X["train"], seed)
     tel.send("points", points_payload(data, view, seed))
     params = algo.params.model_validate(cfg.params)
     delay = algo.default_delay_ms if cfg.delay_ms is None else cfg.delay_ms
     ctx = Ctx(data, view, tel, params, seed, delay, device)
-    tel.log(f"{algo.name}: {len(data.X['train'])} filas de entrenamiento, {data.X['train'].shape[1]} características")
+    tel.log(f"{algo.name}: {len(data.X['train'])} training rows, {data.X['train'].shape[1]} features")
 
     res = algo.run(ctx)
     tel.flush()

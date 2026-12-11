@@ -23,37 +23,37 @@ INPUT = "none"
 class Config(BaseModel):
     model_config = {"extra": "forbid"}
 
-    env: Literal["pendulo", "serpiente", "atrapa"] = Field("pendulo", description="Juego")
-    algo: Literal["dqn", "ppo", "neuro"] = Field("dqn", description="Algoritmo")
+    env: Literal["pendulo", "serpiente", "atrapa"] = Field("pendulo", description="Game")
+    algo: Literal["dqn", "ppo", "neuro"] = Field("dqn", description="Algorithm")
     hidden: list[Annotated[int, Field(ge=2, le=256)]] = Field(default_factory=lambda: [64, 64], min_length=1,
-                                                              max_length=4, description="Capas ocultas")
-    activation: Literal["tanh", "relu"] = Field("relu", description="Activación")
-    steps: int = Field(60_000, ge=1000, le=3_000_000, description="Pasos de entrenamiento (DQN / PPO)")
+                                                              max_length=4, description="Hidden layers")
+    activation: Literal["tanh", "relu"] = Field("relu", description="Activation")
+    steps: int = Field(60_000, ge=1000, le=3_000_000, description="Training steps (DQN / PPO)")
     lr: float = Field(1e-3, gt=0, le=0.1, description="Learning rate")
-    gamma: float = Field(0.99, ge=0.5, le=0.9999, description="Descuento γ: cuánto importa el futuro")
+    gamma: float = Field(0.99, ge=0.5, le=0.9999, description="Discount γ, how much future reward counts")
     # DQN
-    buffer: int = Field(50_000, ge=1000, le=1_000_000, description="Memoria de repetición (DQN)")
-    batch_size: int = Field(64, ge=8, le=4096, description="Tamaño de lote")
-    warmup: int = Field(1000, ge=0, le=100_000, description="Pasos al azar antes de aprender (DQN)")
-    eps_end: float = Field(0.05, ge=0, le=1, description="ε final: exploración mínima (DQN)")
-    eps_decay: int = Field(20_000, ge=1, le=2_000_000, description="Pasos hasta llegar a ε final (DQN)")
-    target_every: int = Field(500, ge=1, le=100_000, description="Copiar a la red objetivo cada (DQN)")
+    buffer: int = Field(50_000, ge=1000, le=1_000_000, description="Replay buffer size (DQN)")
+    batch_size: int = Field(64, ge=8, le=4096, description="Batch size")
+    warmup: int = Field(1000, ge=0, le=100_000, description="Random steps before learning starts (DQN)")
+    eps_end: float = Field(0.05, ge=0, le=1, description="Final ε, the least exploration (DQN)")
+    eps_decay: int = Field(20_000, ge=1, le=2_000_000, description="Steps to reach the final ε (DQN)")
+    target_every: int = Field(500, ge=1, le=100_000, description="Steps between target network updates (DQN)")
     # PPO
-    n_envs: int = Field(8, ge=1, le=64, description="Partidas en paralelo (PPO)")
-    rollout: int = Field(128, ge=8, le=4096, description="Pasos por partida antes de aprender (PPO)")
-    epochs: int = Field(4, ge=1, le=50, description="Pasadas sobre cada lote de experiencia (PPO)")
-    clip: float = Field(0.2, gt=0, le=1, description="Recorte de la razón de políticas (PPO)")
-    gae_lambda: float = Field(0.95, ge=0, le=1, description="λ de GAE (PPO)")
-    entropy: float = Field(0.01, ge=0, le=1, description="Bono de entropía: premia explorar (PPO)")
+    n_envs: int = Field(8, ge=1, le=64, description="Games in parallel (PPO)")
+    rollout: int = Field(128, ge=8, le=4096, description="Steps per game before each update (PPO)")
+    epochs: int = Field(4, ge=1, le=50, description="Passes over each batch of experience (PPO)")
+    clip: float = Field(0.2, gt=0, le=1, description="Policy ratio clip (PPO)")
+    gae_lambda: float = Field(0.95, ge=0, le=1, description="GAE λ (PPO)")
+    entropy: float = Field(0.01, ge=0, le=1, description="Entropy bonus, which rewards exploring (PPO)")
     # neuroevolution
-    population: int = Field(50, ge=4, le=1000, description="Población (neuroevolución)")
-    elites: int = Field(5, ge=1, le=100, description="Élite que pasa intacta (neuroevolución)")
-    sigma: float = Field(0.1, gt=0, le=2, description="Tamaño de la mutación σ (neuroevolución)")
-    generations: int = Field(40, ge=1, le=5000, description="Generaciones (neuroevolución)")
-    episodes: int = Field(2, ge=1, le=20, description="Partidas por individuo (neuroevolución)")
+    population: int = Field(50, ge=4, le=1000, description="Population (neuroevolution)")
+    elites: int = Field(5, ge=1, le=100, description="Elites copied unchanged (neuroevolution)")
+    sigma: float = Field(0.1, gt=0, le=2, description="Mutation size σ (neuroevolution)")
+    generations: int = Field(40, ge=1, le=5000, description="Generations (neuroevolution)")
+    episodes: int = Field(2, ge=1, le=20, description="Games per individual (neuroevolution)")
 
-    replay_every: float = Field(4.0, ge=1, le=120, description="Segundos entre repeticiones en vivo")
-    threads: int = Field(2, ge=1, le=8, description="Hilos de CPU")
+    replay_every: float = Field(4.0, ge=1, le=120, description="Seconds between live replays")
+    threads: int = Field(2, ge=1, le=8, description="CPU threads")
     seed: int = Field(0, ge=0, le=2**31 - 1)
 
 
@@ -76,7 +76,7 @@ def run(cfg: Config, device: str, tel: Telemetry, run_dir: Path, inputs: dict | 
               "out_kind": OUT_KIND[cfg.algo], "algo": cfg.algo}
     last: dict = {}
     tel.status("running", device="cpu")
-    tel.log(f"{envs.NAMES[cfg.env]} · {cfg.algo.upper()} · red {env_cls.OBS} → {' → '.join(map(str, cfg.hidden))} → "
+    tel.log(f"{envs.NAMES[cfg.env]} · {cfg.algo.upper()} · net {env_cls.OBS} → {' → '.join(map(str, cfg.hidden))} → "
             f"{len(env_cls.ACTIONS)}")
 
     def replay(step: int) -> None:

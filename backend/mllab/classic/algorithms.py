@@ -70,17 +70,17 @@ def _scores(ctx: Ctx, predict: Callable) -> dict[str, float | None]:
 
 # ============================================================================ gradient-descent linear models
 class LinearP(P):
-    solver: Literal["gd", "exact"] = Field("gd", description="Descenso de gradiente (paso a paso) o solución exacta")
-    degree: int = Field(1, ge=1, le=8, description="Grado del polinomio (1 = recta/plano)")
-    penalty: Literal["none", "l2", "l1"] = Field("none", description="Regularización")
-    alpha: float = Field(0.0, ge=0, le=10, description="Fuerza de la regularización")
+    solver: Literal["gd", "exact"] = Field("gd", description="Gradient descent (step by step) or the exact solution")
+    degree: int = Field(1, ge=1, le=8, description="Polynomial degree (1 = straight line or plane)")
+    penalty: Literal["none", "l2", "l1"] = Field("none", description="Regularization")
+    alpha: float = Field(0.0, ge=0, le=10, description="Regularization strength")
     lr: float = Field(0.05, gt=0, le=2, description="Learning rate")
-    epochs: int = Field(300, ge=1, le=5000, description="Épocas")
-    batch_size: int = Field(0, ge=0, le=8192, description="Tamaño de lote (0 = lote completo)")
+    epochs: int = Field(300, ge=1, le=5000, description="Epochs")
+    batch_size: int = Field(0, ge=0, le=8192, description="Batch size (0 = all rows at once)")
 
 
 class LogisticP(LinearP):
-    solver: Literal["gd"] = Field("gd", description="Descenso de gradiente")
+    solver: Literal["gd"] = Field("gd", description="Gradient descent")
 
 
 def _poly(ctx: Ctx, degree: int):
@@ -152,14 +152,14 @@ def _gd(ctx: Ctx, p: LinearP, logistic: bool) -> Result:
             W -= p.lr * gW
             b -= p.lr * g.sum(0)
         if not np.all(np.isfinite(W)):
-            raise ValueError("los pesos divergieron (NaN/inf): baja el learning rate")
+            raise ValueError("the weights blew up (NaN or inf). Try a lower learning rate")
         vals = {"train_loss": loss_of(Xtr, Y)}
         if Xva is not None:
             vals["val_loss"] = loss_of(Xva, np.eye(k)[ctx.yva] if logistic else ctx.yva.reshape(-1, 1))
         if epoch % max(1, p.epochs // 200) == 0 or epoch == p.epochs:
             vals.update(_scores(ctx, predict))
         ctx.metric(epoch, **vals)
-        ctx.frame(epoch, predict, proba if logistic else None, label=f"época {epoch}")
+        ctx.frame(epoch, predict, proba if logistic else None, label=f"epoch {epoch}")
         ctx.step(force_wait=epoch % max(1, p.epochs // 100) == 0)
     ctx.frame(p.epochs, predict, proba if logistic else None, force=True, label="final")
     coef = W if logistic else W[:, 0]
@@ -193,7 +193,7 @@ def run_linear(ctx: Ctx) -> Result:
         return m.predict(tf(X))
 
     ctx.metric(1, **_scores(ctx, predict))
-    ctx.frame(1, predict, force=True, label="solución exacta")
+    ctx.frame(1, predict, force=True, label="exact solution")
     return Result(m, predict, importance_names=names, extra={"intercept": float(m.intercept_)})
 
 
@@ -203,11 +203,11 @@ def run_logistic(ctx: Ctx) -> Result:
 
 # ============================================================================ KNN
 class KnnP(P):
-    k: int = Field(5, ge=1, le=200, description="Vecinos (k)")
-    weights: Literal["uniform", "distance"] = Field("uniform", description="Peso de cada vecino")
-    metric: Literal["euclidean", "manhattan", "chebyshev"] = Field("euclidean", description="Distancia")
-    sweep: bool = Field(True, description="Barrer k = 1…k máx. para ver sobreajuste vs. subajuste")
-    k_max: int = Field(30, ge=2, le=100, description="k máximo del barrido")
+    k: int = Field(5, ge=1, le=200, description="Neighbors (k)")
+    weights: Literal["uniform", "distance"] = Field("uniform", description="How each neighbor's vote is weighted")
+    metric: Literal["euclidean", "manhattan", "chebyshev"] = Field("euclidean", description="Distance")
+    sweep: bool = Field(True, description="Try every k from 1 to the max, to see over- and underfitting")
+    k_max: int = Field(30, ge=2, le=100, description="Largest k to try")
 
 
 def run_knn(ctx: Ctx) -> Result:
@@ -243,10 +243,10 @@ def run_knn(ctx: Ctx) -> Result:
 
 # ============================================================================ trees and ensembles
 class TreeP(P):
-    max_depth: int = Field(6, ge=1, le=30, description="Profundidad máxima")
-    criterion: Literal["gini", "entropy"] = Field("gini", description="Impureza (clasificación)")
-    min_samples_leaf: int = Field(1, ge=1, le=500, description="Mínimo de muestras por hoja")
-    grow: bool = Field(True, description="Crecer nivel por nivel (1…profundidad máx.)")
+    max_depth: int = Field(6, ge=1, le=30, description="Max depth")
+    criterion: Literal["gini", "entropy"] = Field("gini", description="Split criterion (classification)")
+    min_samples_leaf: int = Field(1, ge=1, le=500, description="Min rows per leaf")
+    grow: bool = Field(True, description="Grow one level at a time, up to the max depth")
 
 
 def export_tree(tree, names: list[str], classes: list[str] | None, max_nodes: int = 255) -> dict:
@@ -307,7 +307,7 @@ def run_tree(ctx: Ctx) -> Result:
         m = make(depth)
         ctx.metric(depth, **_scores(ctx, m.predict), leaves=m.get_n_leaves())
         ctx.frame(
-            depth, m.predict, m.predict_proba if ctx.classification else None, force=True, label=f"profundidad {depth}"
+            depth, m.predict, m.predict_proba if ctx.classification else None, force=True, label=f"depth {depth}"
         )
         ctx.tel.send("tree", export_tree(m, ctx.data.feature_names, ctx.data.classes if ctx.classification else None))
         ctx.step()
@@ -322,11 +322,11 @@ def run_tree(ctx: Ctx) -> Result:
 
 
 class ForestP(P):
-    n_estimators: int = Field(100, ge=1, le=1000, description="Árboles")
-    max_depth: int | None = Field(None, ge=1, le=50, description="Profundidad máxima (vacío = sin límite)")
-    max_features: Literal["sqrt", "log2", "all"] = Field("sqrt", description="Variables consideradas por división")
-    min_samples_leaf: int = Field(1, ge=1, le=500, description="Mínimo de muestras por hoja")
-    bootstrap: bool = Field(True, description="Muestreo con reemplazo (bagging)")
+    n_estimators: int = Field(100, ge=1, le=1000, description="Trees")
+    max_depth: int | None = Field(None, ge=1, le=50, description="Max depth (empty = no limit)")
+    max_features: Literal["sqrt", "log2", "all"] = Field("sqrt", description="Features tried at each split")
+    min_samples_leaf: int = Field(1, ge=1, le=500, description="Min rows per leaf")
+    bootstrap: bool = Field(True, description="Sample rows with replacement (bagging)")
 
 
 def run_forest(ctx: Ctx) -> Result:
@@ -351,17 +351,17 @@ def run_forest(ctx: Ctx) -> Result:
         m.set_params(n_estimators=n)
         m.fit(ctx.Xtr, ctx.ytr)
         ctx.metric(n, **_scores(ctx, m.predict))
-        ctx.frame(n, m.predict, m.predict_proba if ctx.classification else None, label=f"{n} árboles")
+        ctx.frame(n, m.predict, m.predict_proba if ctx.classification else None, label=f"{n} trees")
         ctx.step()
-    ctx.frame(n, m.predict, m.predict_proba if ctx.classification else None, force=True, label=f"{n} árboles")
+    ctx.frame(n, m.predict, m.predict_proba if ctx.classification else None, force=True, label=f"{n} trees")
     return Result(m, m.predict, m.predict_proba if ctx.classification else None)
 
 
 class BoostP(P):
-    n_estimators: int = Field(200, ge=1, le=2000, description="Rondas (árboles)")
+    n_estimators: int = Field(200, ge=1, le=2000, description="Rounds (trees)")
     learning_rate: float = Field(0.1, gt=0, le=1, description="Learning rate (shrinkage)")
-    max_depth: int = Field(3, ge=1, le=16, description="Profundidad de cada árbol")
-    subsample: float = Field(1.0, gt=0, le=1, description="Fracción de filas por ronda")
+    max_depth: int = Field(3, ge=1, le=16, description="Depth of each tree")
+    subsample: float = Field(1.0, gt=0, le=1, description="Share of rows used per round")
 
 
 def run_gboost(ctx: Ctx) -> Result:
@@ -384,19 +384,19 @@ def run_gboost(ctx: Ctx) -> Result:
         m.set_params(n_estimators=n)
         m.fit(ctx.Xtr, ctx.ytr)
         ctx.metric(n, train_loss=float(m.train_score_[-1]), **_scores(ctx, m.predict))
-        ctx.frame(n, m.predict, m.predict_proba if ctx.classification else None, label=f"ronda {n}")
+        ctx.frame(n, m.predict, m.predict_proba if ctx.classification else None, label=f"round {n}")
         ctx.step()
-    ctx.frame(n, m.predict, m.predict_proba if ctx.classification else None, force=True, label=f"ronda {n}")
+    ctx.frame(n, m.predict, m.predict_proba if ctx.classification else None, force=True, label=f"round {n}")
     return Result(m, m.predict, m.predict_proba if ctx.classification else None)
 
 
 class XgbP(BoostP):
-    n_estimators: int = Field(300, ge=1, le=5000, description="Rondas (árboles)")
-    max_depth: int = Field(6, ge=0, le=16, description="Profundidad de cada árbol (0 = sin límite)")
-    colsample_bytree: float = Field(1.0, gt=0, le=1, description="Fracción de columnas por árbol")
-    reg_lambda: float = Field(1.0, ge=0, le=100, description="Regularización L2")
-    reg_alpha: float = Field(0.0, ge=0, le=100, description="Regularización L1")
-    use_gpu: bool = Field(False, description="Entrenar en la GPU (CUDA)")
+    n_estimators: int = Field(300, ge=1, le=5000, description="Rounds (trees)")
+    max_depth: int = Field(6, ge=0, le=16, description="Depth of each tree (0 = no limit)")
+    colsample_bytree: float = Field(1.0, gt=0, le=1, description="Share of columns used per tree")
+    reg_lambda: float = Field(1.0, ge=0, le=100, description="L2 regularization")
+    reg_alpha: float = Field(0.0, ge=0, le=100, description="L1 regularization")
+    use_gpu: bool = Field(False, description="Train on the GPU (CUDA)")
 
 
 class _ProbaModel:
@@ -460,7 +460,7 @@ def run_xgboost(ctx: Ctx) -> Result:
             if it % max(1, p.n_estimators // 100) == 0 or it == p.n_estimators:
                 pr, pb = predictors(model, it)
                 vals.update(_scores(ctx, pr))
-                ctx.frame(it, pr, pb if ctx.classification else None, label=f"ronda {it}")
+                ctx.frame(it, pr, pb if ctx.classification else None, label=f"round {it}")
             ctx.metric(it, **vals)
             try:
                 ctx.step(force_wait=it % max(1, p.n_estimators // 100) == 0)
@@ -480,13 +480,13 @@ def run_xgboost(ctx: Ctx) -> Result:
 
 
 class LgbmP(P):
-    n_estimators: int = Field(300, ge=1, le=5000, description="Rondas (árboles)")
+    n_estimators: int = Field(300, ge=1, le=5000, description="Rounds (trees)")
     learning_rate: float = Field(0.1, gt=0, le=1, description="Learning rate")
-    num_leaves: int = Field(31, ge=2, le=1024, description="Hojas por árbol")
-    max_depth: int = Field(-1, ge=-1, le=32, description="Profundidad máxima (-1 = sin límite)")
-    feature_fraction: float = Field(1.0, gt=0, le=1, description="Fracción de columnas por árbol")
-    bagging_fraction: float = Field(1.0, gt=0, le=1, description="Fracción de filas por árbol")
-    min_child_samples: int = Field(20, ge=1, le=1000, description="Mínimo de muestras por hoja")
+    num_leaves: int = Field(31, ge=2, le=1024, description="Leaves per tree")
+    max_depth: int = Field(-1, ge=-1, le=32, description="Max depth (-1 = no limit)")
+    feature_fraction: float = Field(1.0, gt=0, le=1, description="Share of columns used per tree")
+    bagging_fraction: float = Field(1.0, gt=0, le=1, description="Share of rows used per tree")
+    min_child_samples: int = Field(20, ge=1, le=1000, description="Min rows per leaf")
 
 
 def run_lightgbm(ctx: Ctx) -> Result:
@@ -537,7 +537,7 @@ def run_lightgbm(ctx: Ctx) -> Result:
         if it % max(1, p.n_estimators // 100) == 0 or it == p.n_estimators:
             pr, pb = predictors(env.model, it)
             vals.update(_scores(ctx, pr))
-            ctx.frame(it, pr, pb if ctx.classification else None, label=f"ronda {it}")
+            ctx.frame(it, pr, pb if ctx.classification else None, label=f"round {it}")
         ctx.metric(it, **vals)
         ctx.step(force_wait=it % max(1, p.n_estimators // 100) == 0)
 
@@ -553,11 +553,11 @@ def run_lightgbm(ctx: Ctx) -> Result:
 
 # ============================================================================ SVM, Naive Bayes
 class SvmP(P):
-    C: float = Field(1.0, ge=1e-3, le=1e3, description="C: penalización por errores (alto = margen estricto)")
+    C: float = Field(1.0, ge=1e-3, le=1e3, description="C, the cost of each misclassified point (high = strict margin)")
     kernel: Literal["rbf", "linear", "poly", "sigmoid"] = Field("rbf", description="Kernel")
-    gamma: float | None = Field(None, ge=1e-5, le=100, description="Gamma del kernel (vacío = 'scale')")
-    degree: int = Field(3, ge=2, le=6, description="Grado (kernel poly)")
-    max_train: int = Field(4000, ge=100, le=20000, description="Máximo de filas de entrenamiento (SVM es O(n²))")
+    gamma: float | None = Field(None, ge=1e-5, le=100, description="Kernel gamma (empty = 'scale')")
+    degree: int = Field(3, ge=2, le=6, description="Degree (poly kernel)")
+    max_train: int = Field(4000, ge=100, le=20000, description="Max training rows (SVM time grows with n²)")
 
 
 def run_svm(ctx: Ctx) -> Result:
@@ -584,13 +584,13 @@ def run_svm(ctx: Ctx) -> Result:
     ctx.frame(1, m.predict, pb, force=True, label="final")
     sv = m.support_vectors_[:600]
     pts = ctx.view.to2d(sv) if ctx.view.d >= 2 else np.c_[sv[:, 0], np.zeros(len(sv))]
-    ctx.tel.send("overlay", {"label": "vectores de soporte", "points": np.round(pts, 5).tolist()})
+    ctx.tel.send("overlay", {"label": "support vectors", "points": np.round(pts, 5).tolist()})
     extra = {"support_vectors": int(len(m.support_vectors_)), "trained_on": int(len(idx))}
     return Result(m, m.predict, pb, extra=extra)
 
 
 class NbP(P):
-    var_smoothing: float = Field(1e-9, ge=1e-12, le=1.0, description="Suavizado de varianza")
+    var_smoothing: float = Field(1e-9, ge=1e-12, le=1.0, description="Variance smoothing")
 
 
 def run_nb(ctx: Ctx) -> Result:
@@ -604,10 +604,10 @@ def run_nb(ctx: Ctx) -> Result:
 
 # ============================================================================ clustering
 class KmeansP(P):
-    k: int = Field(3, ge=1, le=30, description="Número de clusters (k)")
-    init: Literal["k-means++", "random"] = Field("k-means++", description="Inicialización de centroides")
-    max_iter: int = Field(50, ge=1, le=500, description="Iteraciones máximas")
-    tol: float = Field(1e-4, ge=0, le=1, description="Tolerancia de convergencia")
+    k: int = Field(3, ge=1, le=30, description="Number of clusters (k)")
+    init: Literal["k-means++", "random"] = Field("k-means++", description="How the centroids start")
+    max_iter: int = Field(50, ge=1, le=500, description="Max iterations")
+    tol: float = Field(1e-4, ge=0, le=1, description="Stop when centroids move less than this")
 
 
 def run_kmeans(ctx: Ctx) -> Result:
@@ -633,7 +633,7 @@ def run_kmeans(ctx: Ctx) -> Result:
         labels, dist = assign(X)
         ctx.metric(it, inertia=float(dist.sum()))
         ctx.clusters(it, labels, C, idx, force=True)
-        ctx.frame(it, lambda G: assign(G.astype(np.float64))[0], force=True, label=f"iteración {it}", as_classes=True)
+        ctx.frame(it, lambda G: assign(G.astype(np.float64))[0], force=True, label=f"iteration {it}", as_classes=True)
         ctx.step()
         newC = np.array([X[labels == j].mean(0) if np.any(labels == j) else C[j] for j in range(k)])
         shift = float(np.sqrt(((newC - C) ** 2).sum(1)).max())
@@ -650,9 +650,9 @@ def run_kmeans(ctx: Ctx) -> Result:
 
 
 class DbscanP(P):
-    eps: float = Field(0.5, gt=0, le=50, description="Radio de vecindad (eps)")
-    min_samples: int = Field(5, ge=1, le=200, description="Mínimo de vecinos para ser núcleo")
-    max_rows: int = Field(8000, ge=100, le=30000, description="Máximo de filas")
+    eps: float = Field(0.5, gt=0, le=50, description="Neighborhood radius (eps)")
+    min_samples: int = Field(5, ge=1, le=200, description="Neighbors needed to be a core point")
+    max_rows: int = Field(8000, ge=100, le=30000, description="Max rows")
 
 
 def run_dbscan(ctx: Ctx) -> Result:
@@ -674,7 +674,7 @@ def run_dbscan(ctx: Ctx) -> Result:
 
 # ============================================================================ dimensionality reduction
 class PcaP(P):
-    n_components: int = Field(10, ge=2, le=100, description="Componentes a calcular")
+    n_components: int = Field(10, ge=2, le=100, description="Components to compute")
 
 
 def _embedding_payload(ctx: Ctx, Y: np.ndarray, idx: np.ndarray, step: int, method: str) -> dict:
@@ -731,11 +731,11 @@ def _image_components(ctx: Ctx, m) -> list | None:
 
 
 class TsneP(P):
-    perplexity: float = Field(30, ge=2, le=100, description="Perplejidad (≈ vecinos efectivos)")
-    iterations: int = Field(750, ge=100, le=3000, description="Iteraciones")
-    learning_rate: float = Field(0, ge=0, le=5000, description="Learning rate (0 = automático)")
-    exaggeration: float = Field(12, ge=1, le=50, description="Exageración temprana")
-    max_points: int = Field(1500, ge=100, le=4000, description="Máximo de puntos (t-SNE exacto es O(n²))")
+    perplexity: float = Field(30, ge=2, le=100, description="Perplexity (about how many neighbors each point looks at)")
+    iterations: int = Field(750, ge=100, le=3000, description="Iterations")
+    learning_rate: float = Field(0, ge=0, le=5000, description="Learning rate (0 = automatic)")
+    exaggeration: float = Field(12, ge=1, le=50, description="Early exaggeration")
+    max_points: int = Field(1500, ge=100, le=4000, description="Max points (exact t-SNE time grows with n²)")
 
 
 def run_tsne(ctx: Ctx) -> Result:
@@ -769,10 +769,10 @@ def run_tsne(ctx: Ctx) -> Result:
 
 
 class UmapP(P):
-    n_neighbors: int = Field(15, ge=2, le=200, description="Vecinos")
-    min_dist: float = Field(0.1, ge=0, le=0.99, description="Distancia mínima en el embedding")
-    metric: Literal["euclidean", "manhattan", "cosine"] = Field("euclidean", description="Distancia")
-    max_points: int = Field(5000, ge=100, le=20000, description="Máximo de puntos")
+    n_neighbors: int = Field(15, ge=2, le=200, description="Neighbors")
+    min_dist: float = Field(0.1, ge=0, le=0.99, description="Min distance between points in the embedding")
+    metric: Literal["euclidean", "manhattan", "cosine"] = Field("euclidean", description="Distance")
+    max_points: int = Field(5000, ge=100, le=20000, description="Max points")
 
 
 def run_umap(ctx: Ctx) -> Result:
@@ -780,7 +780,7 @@ def run_umap(ctx: Ctx) -> Result:
 
     p: UmapP = ctx.p
     idx = sample_idx(len(ctx.Xtr), p.max_points, ctx.seed)
-    ctx.tel.log("UMAP: construyendo el grafo de vecinos y optimizando (sin pasos intermedios)…")
+    ctx.tel.log("UMAP builds a neighbor graph and optimizes it in one go, so there are no intermediate frames")
     Y = umap.UMAP(
         n_neighbors=p.n_neighbors, min_dist=p.min_dist, metric=p.metric, random_state=ctx.seed, n_jobs=1,
         compatibility_layout=False,
@@ -801,42 +801,42 @@ ALGORITHMS: dict[str, Algo] = {
     for a in [
         Algo(
             "linear",
-            "Regresión lineal / polinómica",
+            "Linear / polynomial regression",
             "regression",
             REG,
-            "Ajusta una recta, plano o polinomio minimizando el error cuadrático; "
-            "con descenso de gradiente ves cada época.",
+            "Fits a line, plane or polynomial by minimizing squared error. "
+            "With gradient descent you can watch every epoch.",
             LinearP,
             run_linear,
             20,
         ),
         Algo(
             "logistic",
-            "Regresión logística",
+            "Logistic regression",
             "classification",
             CLS,
-            "Clasificador lineal (softmax) entrenado por descenso de gradiente; con grado > 1 la frontera se curva.",
+            "A linear classifier (softmax) trained by gradient descent. With degree above 1 the boundary can curve.",
             LogisticP,
             run_logistic,
             20,
         ),
         Algo(
             "knn",
-            "K vecinos más cercanos (KNN)",
+            "k-nearest neighbors (KNN)",
             "supervised",
             SUP,
-            "Predice por votación de los k puntos más cercanos. El barrido de k muestra sobreajuste (k chico) "
-            "y subajuste (k grande).",
+            "Predicts by a vote of the k closest training points. Small k overfits, large k underfits, "
+            "and the sweep shows both.",
             KnnP,
             run_knn,
             150,
         ),
         Algo(
             "tree",
-            "Árbol de decisión",
+            "Decision tree",
             "supervised",
             SUP,
-            "Divide el espacio con cortes por variable; lo ves crecer nivel por nivel.",
+            "Splits the space with one cut per feature at a time. You can watch it grow level by level.",
             TreeP,
             run_tree,
             600,
@@ -846,8 +846,8 @@ ALGORITHMS: dict[str, Algo] = {
             "Random forest",
             "supervised",
             SUP,
-            "Promedia muchos árboles entrenados con muestras y variables al azar; "
-            "ves cómo se suaviza al sumar árboles.",
+            "Averages many trees, each trained on a random sample of rows and features. "
+            "The boundary smooths out as trees are added.",
             ForestP,
             run_forest,
             100,
@@ -857,7 +857,7 @@ ALGORITHMS: dict[str, Algo] = {
             "Gradient boosting (scikit-learn)",
             "supervised",
             SUP,
-            "Cada árbol corrige los errores de los anteriores.",
+            "Each new tree fits the errors the previous ones left.",
             BoostP,
             run_gboost,
             60,
@@ -867,7 +867,7 @@ ALGORITHMS: dict[str, Algo] = {
             "XGBoost",
             "supervised",
             SUP,
-            "Boosting regularizado y muy rápido; puede entrenar en la GPU.",
+            "Regularized boosting. Fast, and can train on the GPU.",
             XgbP,
             run_xgboost,
             0,
@@ -878,26 +878,26 @@ ALGORITHMS: dict[str, Algo] = {
             "LightGBM",
             "supervised",
             SUP,
-            "Boosting por hojas con histogramas: muy eficiente en datasets grandes.",
+            "Boosting that grows trees leaf by leaf over binned features. Handles large datasets well.",
             LgbmP,
             run_lightgbm,
             0,
         ),
         Algo(
             "svm",
-            "Máquina de vectores de soporte (SVM)",
+            "Support vector machine (SVM)",
             "supervised",
             SUP,
-            "Busca el margen más amplio entre clases; los kernels permiten fronteras curvas.",
+            "Finds the widest margin between classes. Kernels let the boundary curve.",
             SvmP,
             run_svm,
         ),
         Algo(
             "naive_bayes",
-            "Naive Bayes gaussiano",
+            "Gaussian naive Bayes",
             "classification",
             CLS,
-            "Supone variables independientes con distribución normal por clase.",
+            "Assumes each feature is normally distributed within a class, independent of the others.",
             NbP,
             run_nb,
         ),
@@ -906,7 +906,8 @@ ALGORITHMS: dict[str, Algo] = {
             "K-means",
             "clustering",
             ANY,
-            "Agrupa en k clusters alternando asignar cada punto al centroide más cercano y mover los centroides.",
+            "Groups points into k clusters. Repeats two steps: assign each point to the nearest centroid, "
+            "then move each centroid to the mean of its points.",
             KmeansP,
             run_kmeans,
             500,
@@ -916,24 +917,26 @@ ALGORITHMS: dict[str, Algo] = {
             "DBSCAN",
             "clustering",
             ANY,
-            "Agrupa por densidad: encuentra clusters de cualquier forma y marca el ruido.",
+            "Groups points by density. Finds clusters of any shape and labels sparse points as noise.",
             DbscanP,
             run_dbscan,
         ),
-        Algo("pca", "PCA", "dimred", ANY, "Proyecta los datos en las direcciones de mayor varianza.", PcaP, run_pca),
+        Algo("pca", "PCA", "dimred", ANY, "Projects the data onto the directions with the most variance.", PcaP,
+             run_pca),
         Algo(
             "tsne",
             "t-SNE",
             "dimred",
             ANY,
-            "Embedding no lineal que preserva vecindarios; lo ves formarse iteración por iteración "
-            "(puede usar la GPU).",
+            "A nonlinear map that keeps neighbors close. You can watch it form "
+            "iteration by iteration, on the GPU if there is one.",
             TsneP,
             run_tsne,
             0,
             gpu=True,
         ),
-        Algo("umap", "UMAP", "dimred", ANY, "Embedding no lineal rápido basado en grafos de vecinos.", UmapP, run_umap),
+        Algo("umap", "UMAP", "dimred", ANY, "A fast nonlinear map built from a graph of nearest neighbors.", UmapP,
+             run_umap),
     ]
 }
 

@@ -37,7 +37,7 @@ class Recipe(BaseModel):
     @model_validator(mode="after")
     def _fractions(self):
         if self.val + self.test >= 0.8:
-            raise ValueError("validación + prueba debe dejar al menos 20 % para entrenamiento")
+            raise ValueError("validation plus test must leave at least 20% for training")
         return self
 
 
@@ -81,15 +81,15 @@ def prepare_tabular(df: pd.DataFrame, r: Recipe) -> Prepared:
     from sklearn.preprocessing import MinMaxScaler, OneHotEncoder, OrdinalEncoder, RobustScaler, StandardScaler
 
     if r.target and r.target not in df.columns:
-        raise ValueError(f"no existe la columna objetivo '{r.target}'")
+        raise ValueError(f"there is no target column '{r.target}'")
     feats = r.features or [c for c in df.columns if c != r.target]
     missing_cols = [c for c in feats if c not in df.columns]
     if missing_cols:
         raise ValueError(f"columnas inexistentes: {', '.join(missing_cols[:5])}")
     if r.target in feats:
-        raise ValueError("la columna objetivo no puede ser también una característica")
+        raise ValueError("the target column cannot also be a feature")
     if not feats:
-        raise ValueError("elige al menos una característica")
+        raise ValueError("choose at least one feature")
 
     rows_before = len(df)
     work = df[[*feats, *( [r.target] if r.target else [])]].copy()
@@ -98,7 +98,7 @@ def prepare_tabular(df: pd.DataFrame, r: Recipe) -> Prepared:
     if r.missing == "drop":
         work = work.dropna()
     if len(work) < 10:
-        raise ValueError("quedan menos de 10 filas después de quitar faltantes")
+        raise ValueError("fewer than 10 rows are left after dropping missing values")
 
     task = "none"
     classes = None
@@ -112,7 +112,7 @@ def prepare_tabular(df: pd.DataFrame, r: Recipe) -> Prepared:
         else:
             y = pd.to_numeric(work[r.target], errors="coerce").to_numpy(np.float32)
             if np.isnan(y).any():
-                raise ValueError("el objetivo de regresión tiene valores no numéricos")
+                raise ValueError("the regression target has non-numeric values")
 
     num = [c for c in feats if column_kind(work[c]) in ("numeric", "boolean")]
     cat = [c for c in feats if c not in num]

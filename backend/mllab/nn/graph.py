@@ -88,7 +88,7 @@ class Graph(BaseModel):
 
 class GraphError(ValueError):
     def __init__(self, path: str, message: str):
-        super().__init__(f"capa {path}: {message}")
+        super().__init__(f"layer {path}: {message}" if path != "total" else message)
         self.path = path
         self.message = message
 
@@ -106,29 +106,29 @@ def _layer_shape(layer, shape: Shape, path: str) -> tuple[Shape, int]:
     t = layer.type
     if t == "dense":
         if len(shape) != 1:
-            raise GraphError(path, f"una capa densa necesita un vector; la entrada es {fmt(shape)}: agrega Flatten "
-                                   "o GlobalPool antes")
+            raise GraphError(path, f"a dense layer needs a vector, but its input is {fmt(shape)}. Add Flatten "
+                                   "or GlobalPool before it")
         return (layer.units,), shape[0] * layer.units + (layer.units if layer.bias else 0)
     if t == "conv":
         if len(shape) != 3:
-            raise GraphError(path, f"una convolución necesita una imagen (canales × alto × ancho); la entrada es "
+            raise GraphError(path, f"a convolution needs an image (channels × height × width), but its input is "
                                    f"{fmt(shape)}")
         c, h, w = shape
         if layer.padding == "valid" and (h < layer.kernel or w < layer.kernel):
-            raise GraphError(path, f"el kernel {layer.kernel}×{layer.kernel} no cabe en {h}×{w}")
+            raise GraphError(path, f"a {layer.kernel}×{layer.kernel} kernel does not fit in {h}×{w}")
         oh = _conv_out(h, layer.kernel, layer.stride, layer.padding)
         ow = _conv_out(w, layer.kernel, layer.stride, layer.padding)
         return (layer.filters, oh, ow), c * layer.filters * layer.kernel**2 + layer.filters
     if t == "pool":
         if len(shape) != 3:
-            raise GraphError(path, "el pooling necesita una imagen")
+            raise GraphError(path, "pooling needs an image")
         c, h, w = shape
         if h < layer.size or w < layer.size:
-            raise GraphError(path, f"la imagen ({h}×{w}) ya es más chica que la ventana {layer.size}×{layer.size}")
+            raise GraphError(path, f"the image ({h}×{w}) is already smaller than the {layer.size}×{layer.size} window")
         return (c, h // layer.size, w // layer.size), 0
     if t == "globalpool":
         if len(shape) != 3:
-            raise GraphError(path, "el pooling global necesita una imagen")
+            raise GraphError(path, "global pooling needs an image")
         return (shape[0],), 0
     if t == "batchnorm":
         return shape, 2 * shape[0]
@@ -161,11 +161,11 @@ def infer(graph: Graph, input_shape: Shape, n_out: int) -> dict:
             proj = 0
             if inner_shape != shape:
                 if len(inner_shape) != len(shape):
-                    raise GraphError(path, "el bloque residual no puede cambiar entre imagen y vector")
+                    raise GraphError(path, "a residual block cannot turn an image into a vector or back")
                 # 1x1 conv (images) or linear (vectors) on the skip path; spatial size may shrink via stride
                 proj = shape[0] * inner_shape[0] + inner_shape[0]
                 if len(shape) == 3 and (shape[1] % inner_shape[1] or shape[2] % inner_shape[2]):
-                    raise GraphError(path, "el atajo no puede ajustar ese cambio de tamaño espacial")
+                    raise GraphError(path, "the shortcut cannot match that change in spatial size")
             shape = inner_shape
             params = inner_params + proj
             rows.append({"path": path, "type": "residual", "shape": list(shape), "params": params,
@@ -176,11 +176,11 @@ def infer(graph: Graph, input_shape: Shape, n_out: int) -> dict:
         total += params
     head_in = math.prod(shape)
     head_params = head_in * n_out + n_out
-    rows.append({"path": "salida", "type": "head", "shape": [n_out], "params": head_params,
+    rows.append({"path": "output", "type": "head", "shape": [n_out], "params": head_params,
                  "flatten": len(shape) > 1})
     total += head_params
     if total > MAX_PARAMS:
-        raise GraphError("total", f"{total:,} parámetros: el máximo es {MAX_PARAMS:,}")
+        raise GraphError("total", f"{total:,} parameters, and the limit is {MAX_PARAMS:,}")
     return {"layers": rows, "params": total, "input": list(input_shape), "output": [n_out]}
 
 

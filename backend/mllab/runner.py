@@ -159,8 +159,8 @@ class JobManager:
                 and h.run_seconds > self.guest_job_seconds):
             h.over_limit = True
             self.publish({"type": "log", "run": h.run_id, "owner_id": h.owner_id,
-                          "text": f"Límite de tiempo para invitados ({self.guest_job_seconds / 60:.0f} min): "
-                                  "se detiene y se guarda lo entrenado."})
+                          "text": f"Guest jobs can run for {self.guest_job_seconds / 60:.0f} minutes. "
+                                  "Stopping here and keeping what was trained."})
             self.db.audit(h.owner_id, "job.time_limit", {"run": h.run_id})
             self.command(h.run_id, {"cmd": "stop"})
 

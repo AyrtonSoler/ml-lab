@@ -89,7 +89,7 @@ def generate(spec: SyntheticSpec) -> pd.DataFrame:
 def from_drawn(spec: DrawnSpec) -> pd.DataFrame:
     labels = sorted({p.label for p in spec.points})
     if len(labels) < 2:
-        raise ValueError("dibuja puntos de al menos 2 clases")
+        raise ValueError("draw points of at least 2 classes")
     remap = {v: i for i, v in enumerate(labels)}
     return pd.DataFrame({
         "x1": np.array([p.x for p in spec.points], dtype=np.float32),

@@ -70,7 +70,7 @@ def load(inputs: dict, recipe: Recipe, max_rows: int | None, seed: int) -> NNDat
         if recipe.target is None and meta.get("target"):
             recipe = recipe.model_copy(update={"target": meta["target"]})
         if not recipe.target:
-            raise ValueError("elige una columna objetivo para entrenar una red")
+            raise ValueError("choose a target column to train a network")
         p = prepare_tabular(df, recipe)
         d = NNData("tabular", p.task, p.classes, (p.X["train"].shape[1],), p.X, p.y, p.feature_names)
         if p.task == "regression":

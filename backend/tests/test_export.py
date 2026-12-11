@@ -98,7 +98,7 @@ def test_html_report_is_static_and_escaped(tmp_path):
            "config": {"name": "<script>alert(1)</script>"}, "summary": {"accuracy": 0.9}}
     page = report.render(run, tmp_path)
     assert "<script" not in page and "&lt;script&gt;" in page and "&lt;b&gt;a&lt;/b&gt;" in page
-    assert "<polyline" in page and "Matriz de confusión" in page
+    assert "<polyline" in page and "Confusion matrix" in page
 
 
 def test_export_report_and_delete_api(app_client):

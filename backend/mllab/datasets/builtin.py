@@ -20,32 +20,36 @@ class Builtin:
     task: str
     description: str
     download_mb: float = 0.0  # 0 = bundled, no network needed
+    version: int = 1  # bump when a locally generated dataset changes; stale copies are rebuilt
 
 
 CATALOG: dict[str, Builtin] = {b.key: b for b in [
     Builtin("iris", "Iris", "tabular", "classification",
-            "150 flores, 4 medidas, 3 especies. El clásico para empezar."),
-    Builtin("wine", "Wine", "tabular", "classification", "178 vinos, 13 análisis químicos, 3 cultivos."),
+            "150 flowers, 4 measurements, 3 species. The usual first dataset."),
+    Builtin("wine", "Wine", "tabular", "classification", "178 wines, 13 chemical measurements, 3 grape cultivars."),
     Builtin("breast_cancer", "Breast cancer", "tabular", "classification",
-            "569 tumores, 30 rasgos de imagen, benigno o maligno."),
-    Builtin("diabetes", "Diabetes", "tabular", "regression", "442 pacientes, 10 variables, progresión a un año."),
-    Builtin("digits", "Digits 8×8", "image", "classification", "1 797 dígitos escritos a mano de 8×8 píxeles."),
+            "569 tumors, 30 features measured from images, benign or malignant."),
+    Builtin("diabetes", "Diabetes", "tabular", "regression",
+            "442 patients, 10 measurements, disease progression after one year."),
+    Builtin("digits", "Digits 8×8", "image", "classification",
+            "1,797 handwritten digits, 8×8 pixels."),
     Builtin("california", "California housing", "tabular", "regression",
-            "20 640 distritos, 8 variables, valor mediano de la vivienda.", 0.4),
-    Builtin("mnist", "MNIST", "image", "classification", "70 000 dígitos de 28×28 (60k entrenamiento + 10k prueba).",
+            "20,640 districts, 8 features, median house value.", 0.4),
+    Builtin("mnist", "MNIST", "image", "classification", "70,000 handwritten digits, 28×28 (60k train, 10k test).",
             12),
     Builtin("fashion_mnist", "Fashion-MNIST", "image", "classification",
-            "70 000 prendas de ropa de 28×28 en 10 clases.", 30),
+            "70,000 pieces of clothing, 28×28, in 10 classes.", 30),
     Builtin("cifar10", "CIFAR-10", "image", "classification",
-            "60 000 imágenes a color de 32×32 en 10 clases (aviones, gatos, barcos…).", 170),
-    Builtin("clima", "Clima sintético", "tabular", "series",
-            "12 años de temperatura y lluvia diarias simuladas: tendencia, estaciones, semanas y ruido."),
-    Builtin("ondas", "Ondas", "tabular", "series",
-            "Suma de senoidales de distinto periodo más ruido: la serie más simple para pronosticar."),
-    Builtin("sumas", "Sumas", "text", "text",
-            "Líneas «123+45=168»: ¿aprende un modelo de lenguaje a sumar solo viendo ejemplos?"),
-    Builtin("python_code", "Código Python", "text", "text",
-            "~1.5 MB de la biblioteca estándar de Python (se toma de la instalación local)."),
+            "60,000 color images, 32×32, in 10 classes such as planes, cats and ships.", 170),
+    Builtin("clima", "Synthetic weather", "tabular", "series",
+            "12 years of simulated daily temperature and rain, with a trend, seasons, a weekly cycle and noise.",
+            version=2),
+    Builtin("ondas", "Waves", "tabular", "series",
+            "Three sine waves with different periods, plus noise. The easiest series to forecast.", version=2),
+    Builtin("sumas", "Sums", "text", "text",
+            "Lines like 123+45=168. Can a language model learn to add just from examples?"),
+    Builtin("python_code", "Python code", "text", "text",
+            "About 1.5 MB of Python's standard library, read from the local install."),
 ]}
 
 
@@ -108,17 +112,17 @@ def _generated(key: str, out_dir: Path, limits: Limits) -> Ingested:
         rain_p = 1 / (1 + np.exp(-(-1.2 + 1.4 * np.sin(year - 0.6))))
         rain = np.where(rng.random(n) < rain_p, rng.gamma(1.4, 6.0, n), 0.0)
         dates = pd.date_range("2014-01-01", periods=n, freq="D")
-        df = pd.DataFrame({"dia": t, "fecha": dates.strftime("%Y-%m-%d"), "temperatura": temp.round(2),
-                           "lluvia_mm": rain.round(1)})
+        df = pd.DataFrame({"day": t, "date": dates.strftime("%Y-%m-%d"), "temperature": temp.round(2),
+                           "rain_mm": rain.round(1)})
         res = _save_tabular(df, out_dir, limits)
-        res.meta["series"] = {"value": "temperatura", "time": "fecha"}
+        res.meta["series"] = {"value": "temperature", "time": "date"}
         return res
     if key == "ondas":
         t = np.arange(6000)
         y = (np.sin(2 * np.pi * t / 50) + 0.5 * np.sin(2 * np.pi * t / 13 + 1) + 0.3 * np.sin(2 * np.pi * t / 400)
              + rng.normal(0, 0.12, len(t)))
-        res = _save_tabular(pd.DataFrame({"t": t, "valor": y.round(4)}), out_dir, limits)
-        res.meta["series"] = {"value": "valor", "time": "t"}
+        res = _save_tabular(pd.DataFrame({"t": t, "value": y.round(4)}), out_dir, limits)
+        res.meta["series"] = {"value": "value", "time": "t"}
         return res
     if key == "sumas":
         a = rng.integers(0, 1000, 160_000)

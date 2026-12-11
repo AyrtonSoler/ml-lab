@@ -32,10 +32,10 @@ class Config(BaseModel):
     dataset: str = Field(pattern=r"^[a-zA-Z0-9_-]+$", max_length=64)
     recipe: Recipe = Field(default_factory=Recipe)
     train: TrainCfg = Field(default_factory=TrainCfg)
-    max_rows: int | None = Field(None, ge=100, le=200_000, description="Máximo de filas (vacío = todas)")
+    max_rows: int | None = Field(None, ge=100, le=200_000, description="Max rows (empty = all)")
     seed: int = Field(0, ge=0, le=2**31 - 1)
-    init_from: str | None = Field(None, pattern=RUN_ID, description="Continuar desde los pesos de otro run")
-    gpu_priority: bool = Field(False, description="Pedir a Ollama que libere la GPU aunque haya VRAM libre")
+    init_from: str | None = Field(None, pattern=RUN_ID, description="Start from another run's weights")
+    gpu_priority: bool = Field(False, description="Ask Ollama to free the GPU even if there is VRAM to spare")
 
 
 def uses_gpu(_cfg: Config) -> bool:
@@ -71,29 +71,29 @@ def wait_for_vram(need_mib: int, tel: Telemetry, timeout: float = 120) -> None:
                 tel.status("running")
             return
         if not told:
-            tel.log(f"Esperando a que Ollama libere la GPU (se necesitan ~{need_mib} MiB, libres {free} MiB)…")
+            tel.log(f"Waiting for Ollama to free the GPU (needs about {need_mib} MiB, {free} MiB free)…")
             tel.status("waiting-gpu")
             told = True
         tel.poll()
         time.sleep(1)
-    tel.log("La GPU no se liberó a tiempo; se intenta igual")
+    tel.log("The GPU was not freed in time. Trying anyway")
     tel.status("running")
 
 
 def run(cfg: Config, device: str, tel: Telemetry, run_dir: Path, inputs: dict | None = None) -> dict:
     if not inputs or "dataset_dir" not in inputs:
-        raise ValueError("este trabajo necesita un dataset")
+        raise ValueError("this job needs a dataset")
     rec = _Recorder(tel)
     if inputs.get("wait_vram_mib") and device == "cuda":
         wait_for_vram(int(inputs["wait_vram_mib"]), tel)
 
-    tel.log("Cargando datos…")
+    tel.log("Loading data…")
     data = nndata.load(inputs, cfg.recipe, cfg.max_rows, cfg.seed)
     if data.task == "classification" and data.n_out < 2:
-        raise ValueError("se necesitan al menos 2 clases")
+        raise ValueError("at least 2 classes are needed")
     trainer = Trainer(cfg.graph, data, cfg.train, device, tel, run_dir, cfg.seed, inputs.get("init_from"))
-    tel.log(f"Red: {trainer.info['params']:,} parámetros · entrada {data.input_shape} · "
-            f"{len(data.X['train'])} ejemplos de entrenamiento")
+    tel.log(f"Network: {trainer.info['params']:,} parameters · input {data.input_shape} · "
+            f"{len(data.X['train'])} training examples")
     (run_dir / "model.json").write_text(json.dumps({
         "graph": cfg.graph.model_dump(), "input_shape": list(data.input_shape), "n_out": data.n_out,
         "task": data.task, "classes": data.classes, "kind": data.kind, "mean": data.mean, "std": data.std,
@@ -112,7 +112,7 @@ def run(cfg: Config, device: str, tel: Telemetry, run_dir: Path, inputs: dict | 
                 return
             trainer.model.eval()
             proba = (lambda X: trainer.predict_np(X, proba=True)) if data.task == "classification" else None
-            ctx.frame(step, trainer.predict_np, proba, force=True, label=f"época {trainer.epoch}")
+            ctx.frame(step, trainer.predict_np, proba, force=True, label=f"epoch {trainer.epoch}")
             trainer.model.train()
 
     summary = trainer.fit(frame)
@@ -125,7 +125,8 @@ def run(cfg: Config, device: str, tel: Telemetry, run_dir: Path, inputs: dict | 
             report["mistakes"] = _mistakes(trainer, data, report["eval_split"])
     else:
         report = evaluate.regression(cdata, trainer.predict_np)
-    report.update(algo="nn", algo_name="Red neuronal", task=data.task, rows={k: int(len(v)) for k, v in data.X.items()},
+    report.update(algo="nn", algo_name="Neural network",
+                  task=data.task, rows={k: int(len(v)) for k, v in data.X.items()},
                   features=int(np.prod(data.input_shape)), params=trainer.info["params"], seconds=summary["seconds"],
                   extra=summary, architecture=trainer.info, loss=trainer.loss_name)
     (run_dir / "eval.json").write_text(json.dumps(report, default=evaluate_default), encoding="utf-8")

@@ -28,21 +28,21 @@ SATURATING = {"tanh", "sigmoid"}
 class TrainCfg(BaseModel):
     model_config = {"extra": "forbid"}
 
-    loss: Literal["auto", "cross_entropy", "mse", "mae", "huber"] = Field("auto", description="Función de pérdida")
-    label_smoothing: float = Field(0.0, ge=0, le=0.3, description="Suavizado de etiquetas (clasificación)")
-    optimizer: Literal["sgd", "momentum", "adam", "adamw", "rmsprop"] = Field("adam", description="Optimizador")
+    loss: Literal["auto", "cross_entropy", "mse", "mae", "huber"] = Field("auto", description="Loss function")
+    label_smoothing: float = Field(0.0, ge=0, le=0.3, description="Label smoothing (classification)")
+    optimizer: Literal["sgd", "momentum", "adam", "adamw", "rmsprop"] = Field("adam", description="Optimizer")
     lr: float = Field(1e-3, gt=0, le=1, description="Learning rate")
-    momentum: float = Field(0.9, ge=0, le=0.99, description="Momentum (SGD con momentum, RMSprop)")
-    weight_decay: float = Field(0.0, ge=0, le=1, description="Weight decay (L2 en AdamW: desacoplado)")
-    l1: float = Field(0.0, ge=0, le=0.1, description="Regularización L1 sobre los pesos")
+    momentum: float = Field(0.9, ge=0, le=0.99, description="Momentum (SGD with momentum, RMSprop)")
+    weight_decay: float = Field(0.0, ge=0, le=1, description="Weight decay (decoupled L2 in AdamW)")
+    l1: float = Field(0.0, ge=0, le=0.1, description="L1 regularization on the weights")
     scheduler: Literal["none", "step", "cosine", "onecycle", "plateau"] = Field("none", description="Scheduler")
-    step_size: int = Field(10, ge=1, le=200, description="Épocas por escalón (scheduler step)")
-    gamma: float = Field(0.5, gt=0, le=1, description="Factor del scheduler step / plateau")
-    epochs: int = Field(10, ge=1, le=500, description="Épocas")
-    batch_size: int = Field(64, ge=1, le=4096, description="Tamaño de lote")
-    early_stopping: int = Field(0, ge=0, le=100, description="Paciencia en épocas sin mejorar (0 = no)")
-    grad_clip: float = Field(0.0, ge=0, le=100, description="Recorte de norma del gradiente (0 = no)")
-    augment: Literal["none", "flip", "shift", "flip_shift"] = Field("none", description="Aumento de datos (imágenes)")
+    step_size: int = Field(10, ge=1, le=200, description="Epochs per step (step scheduler)")
+    gamma: float = Field(0.5, gt=0, le=1, description="Factor for the step / plateau scheduler")
+    epochs: int = Field(10, ge=1, le=500, description="Epochs")
+    batch_size: int = Field(64, ge=1, le=4096, description="Batch size")
+    early_stopping: int = Field(0, ge=0, le=100, description="Stop after N epochs with no improvement (0 = off)")
+    grad_clip: float = Field(0.0, ge=0, le=100, description="Clip the gradient norm (0 = off)")
+    augment: Literal["none", "flip", "shift", "flip_shift"] = Field("none", description="Data augmentation (images)")
 
 
 # ------------------------------------------------------------------------------------------------ helpers
@@ -90,7 +90,7 @@ class Trainer:
         if init_from:
             state = torch.load(init_from, map_location=device, weights_only=True)
             self.model.load_state_dict(state)
-            tel.log(f"Pesos iniciales cargados de un run anterior ({Path(init_from).parent.name[:6]})")
+            tel.log(f"Starting from the weights of run {Path(init_from).parent.name[:6]}")
         self.classification = data.task == "classification"
         self.gen = torch.Generator(device="cpu").manual_seed(seed)
 
@@ -116,7 +116,7 @@ class Trainer:
                     elif name.startswith("skip"):
                         path += " atajo"
                     self.param_layers.append((path, m))
-        self.param_layers.append(("salida", self.model.head))
+        self.param_layers.append(("output", self.model.head))
         self.first_conv = next((m for _, m in self.param_layers if isinstance(m, torch.nn.Conv2d)), None)
 
         # ---- forward hooks on top-level blocks: cheap stats captured only when requested
@@ -166,9 +166,9 @@ class Trainer:
         if loss == "auto":
             loss = "cross_entropy" if self.classification else "mse"
         if self.classification and loss != "cross_entropy":
-            raise ValueError("para clasificación la pérdida debe ser entropía cruzada")
+            raise ValueError("classification needs the cross-entropy loss")
         if not self.classification and loss == "cross_entropy":
-            raise ValueError("la entropía cruzada es para clasificación; usa MSE, MAE o Huber")
+            raise ValueError("cross-entropy is for classification. Use MSE, MAE or Huber")
         nn = torch.nn
         self.loss_name = loss
         self.loss_fn = {"cross_entropy": nn.CrossEntropyLoss(label_smoothing=c.label_smoothing), "mse": nn.MSELoss(),
@@ -422,8 +422,8 @@ class Trainer:
                     stopped_early = True
                     break
                 if c.early_stopping and has_val and stale >= c.early_stopping:
-                    tel.log(f"Early stopping: {stale} épocas sin mejorar la pérdida de validación "
-                            f"(mejor: época {self.best['epoch']})")
+                    tel.log(f"Early stopping: {stale} epochs without a better validation loss "
+                            f"(best was epoch {self.best['epoch']})")
                     stopped_early = True
                     break
         except StopJob:

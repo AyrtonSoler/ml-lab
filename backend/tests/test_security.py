@@ -114,7 +114,7 @@ def test_guest_blocked_while_owner_uses_pc(app_client: TestClient, settings):
     login(app_client, "guest", GUEST_PW)
     r = app_client.post("/api/jobs", json=SMALL_JOB)
     assert r.status_code == 423
-    assert r.json()["detail"]["message"] == "El laboratorio no está disponible en este momento"
+    assert r.json()["detail"]["message"] == "The lab is not available right now"
     assert app_client.get("/api/availability").json()["you_can_train"] is False
     assert "host" not in app_client.get("/api/availability").json()  # guests don't see host details
 

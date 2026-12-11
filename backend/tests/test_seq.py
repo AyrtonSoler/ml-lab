@@ -36,7 +36,7 @@ def _run(folders, tmp_path, ds, channels=(), **cfg):
 
 
 def test_model_validation_and_param_count():
-    with pytest.raises(ValueError, match="múltiplo"):
+    with pytest.raises(ValueError, match="multiple of"):
         S.SeqModel(arch="transformer", hidden=100, heads=3)
     cfg = S.SeqModel(arch="transformer", hidden=64, heads=4, layers=2)
     m = S.build(cfg, "text", 32, 20, 20)
@@ -55,8 +55,8 @@ def test_lstm_learns_sums_text(folders, tmp_path):
     assert report["unigram_bits"] > 3 and report["splits"]["val"]["bpc"] < 2.7, report["splits"]
     assert "+" in report["sample"]["text"] and "=" in report["sample"]["text"]
     h = by["hidden"][-1]
-    assert h["t"] == 24 and len(h["tokens"]) == 24 and set(h["gates"]) == {"entrada", "olvido", "salida", "celda"}
-    assert len(h["gates"]["olvido"]) == 24 and len(h["units"]) == 64 or h["hidden_size"] == 96
+    assert h["t"] == 24 and len(h["tokens"]) == 24 and set(h["gates"]) == {"input", "forget", "output", "cell"}
+    assert len(h["gates"]["forget"]) == 24 and len(h["units"]) == 64 or h["hidden_size"] == 96
     assert by["generate"] and by["embedding"][-1]["points"]
     model, meta = S.load_for_inference(tmp_path)
     g = S.generate(model, meta["vocab"], meta["block"], "12+3", 6, temperature=0.5, details=True)
@@ -86,7 +86,7 @@ def test_gru_forecast_beats_naive(folders, tmp_path):
     test = report["splits"]["test"]
     assert test["r2"] > 0.8 and test["rmse"] < test["naive_rmse"], test
     f = by["forecast"][-1]
-    assert len(f["rollout"]) > 50 and len(f["true"]) == len(f["one_step"]) and f["column"] == "valor"
+    assert len(f["rollout"]) > 50 and len(f["true"]) == len(f["one_step"]) and f["column"] == "value"
 
 
 def test_rows_classification(folders, tmp_path):

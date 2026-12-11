@@ -11,8 +11,8 @@ import math
 from pathlib import Path
 
 CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:"
-KIND = {"nn": "Red neuronal", "nn_search": "Búsqueda de hiperparámetros", "seq": "Modelo de secuencias",
-        "classic": "ML clásico", "rl": "Aprendizaje por refuerzo", "vae": "Autoencoder", "toy_mlp": "Red 2D"}
+KIND = {"nn": "Neural network", "nn_search": "Hyperparameter search", "seq": "Sequence model",
+        "classic": "Classic ML", "rl": "Reinforcement learning", "vae": "Autoencoder", "toy_mlp": "2D network"}
 STYLE = """
 body { font: 14px/1.45 system-ui, sans-serif; color: #111; max-width: 860px; margin: 32px auto; padding: 0 16px;}
 h1 { font-size: 22px; margin-bottom: 4px;}
@@ -84,7 +84,7 @@ def _chart(title: str, series: dict[str, list[tuple[float, float]]]) -> str:
     for t in (y0, (y0 + y1) / 2, y1):
         parts.append(f'<text x="{P - 4}" y="{py(t) + 4:.1f}" text-anchor="end" font-size="10" fill="#666">'
                      f'{t:.3g}</text>')
-    parts.append(f'<text x="{P}" y="{H - 6}" font-size="10" fill="#666">paso {x0:.0f}</text>')
+    parts.append(f'<text x="{P}" y="{H - 6}" font-size="10" fill="#666">step {x0:.0f}</text>')
     parts.append(f'<text x="{W - 10}" y="{H - 6}" text-anchor="end" font-size="10" fill="#666">{x1:.0f}</text>')
     legend = []
     for i, (k, pts) in enumerate(series.items()):
@@ -106,12 +106,12 @@ def _splits(ev: dict) -> str:
     splits = ev.get("splits")
     if not isinstance(splits, dict) or not splits:
         return ""
-    names = {"train": "entrenamiento", "val": "validación", "test": "prueba"}
+    names = {"train": "Training", "val": "Validation", "test": "Test"}
     cols = sorted({k for s in splits.values() if isinstance(s, dict) for k in s})
     head = "".join(f"<th>{_e(c)}</th>" for c in cols)
     body = "".join(f"<tr><th>{_e(names.get(s, s))}</th>" + "".join(f"<td>{_fmt(v.get(c, ''))}</td>" for c in cols)
                    + "</tr>" for s, v in splits.items() if isinstance(v, dict))
-    return f"<h2>Métricas por partición</h2><table class='grid'><tr><th></th>{head}</tr>{body}</table>"
+    return f"<h2>Metrics by split</h2><table class='grid'><tr><th></th>{head}</tr>{body}</table>"
 
 
 def _confusion(ev: dict) -> str:
@@ -124,8 +124,8 @@ def _confusion(ev: dict) -> str:
         f'<td style="background:rgba(37,99,235,{v / mx:.2f});color:{"#fff" if v / mx > .5 else "#111"}">{v}</td>'
         for v in r) + "</tr>" for i, r in enumerate(m))
     head = "".join(f"<th>{_e(c)}</th>" for c in labels)
-    return (f"<h2>Matriz de confusión <small>({_e(ev.get('eval_split', ''))}; filas = real, columnas = "
-            f"predicho)</small></h2><table class='grid conf'><tr><th></th>{head}</tr>{rows}</table>")
+    return (f"<h2>Confusion matrix <small>({_e(ev.get('eval_split', ''))}; rows = actual, columns = "
+            f"predicted)</small></h2><table class='grid conf'><tr><th></th>{head}</tr>{rows}</table>")
 
 
 def render(run: dict, run_dir: Path) -> str:
@@ -137,8 +137,8 @@ def render(run: dict, run_dir: Path) -> str:
             ev = {}
     when = dt.datetime.fromtimestamp(run["created_at"]).strftime("%Y-%m-%d %H:%M")
     took = f"{run['ended_at'] - run['created_at']:.0f} s" if run.get("ended_at") else "—"
-    info = [("Run", run["id"]), ("Tipo", KIND.get(run["kind"], run["kind"])), ("Estado", run["status"]),
-            ("Dispositivo", run.get("device", "")), ("Creado", when), ("Duración", took)]
+    info = [("Run", run["id"]), ("Kind", KIND.get(run["kind"], run["kind"])), ("Status", run["status"]),
+            ("Device", run.get("device", "")), ("Created", when), ("Duration", took)]
     summary = [(k, v) for k, v in (run.get("summary") or {}).items() if not isinstance(v, (dict, list))]
     m = _metrics(run_dir)
     losses = {k: v for k, v in m.items() if "loss" in k or k.endswith("_bpc") or k in ("recon", "val_recon")}
@@ -148,15 +148,15 @@ def render(run: dict, run_dir: Path) -> str:
     scalar_ev = [(k, v) for k, v in ev.items()
                  if isinstance(v, (int, float, str)) and k not in ("type", "eval_split", *seen)]
     return f"""<!DOCTYPE html>
-<html lang="es"><head><meta charset="utf-8">
+<html lang="en"><head><meta charset="utf-8">
 <title>ML Lab · {_e(KIND.get(run['kind'], run['kind']))} {_e(run['id'][:6])}</title>
 <style>{STYLE}</style></head><body>
 <h1>{_e(KIND.get(run['kind'], run['kind']))} <small>{_e(run['id'][:6])}</small></h1>
 {_table(info)}
-<h2>Resultado</h2>{_table(summary) if summary else '<p>—</p>'}
+<h2>Result</h2>{_table(summary) if summary else '<p>—</p>'}
 {_table(scalar_ev) if scalar_ev else ''}
 {_splits(ev)}{_confusion(ev)}
-{_chart('Pérdida', losses)}{_chart('Desempeño', scores)}
-<h2>Configuración</h2><pre>{_e(json.dumps(run.get('config'), indent=2, ensure_ascii=False))}</pre>
-<footer>Generado por ML Lab el {dt.datetime.now().strftime('%Y-%m-%d %H:%M')}.</footer>
+{_chart('Loss', losses)}{_chart('Score', scores)}
+<h2>Configuration</h2><pre>{_e(json.dumps(run.get('config'), indent=2, ensure_ascii=False))}</pre>
+<footer>Made by ML Lab on {dt.datetime.now().strftime('%Y-%m-%d %H:%M')}.</footer>
 </body></html>"""

@@ -22,11 +22,11 @@ class Config(BaseModel):
     model_config = {"extra": "forbid"}
 
     dataset: str = Field(pattern=r"^[a-zA-Z0-9_-]+$", max_length=64)
-    column: str | None = Field(None, max_length=200, description="Columna a pronosticar (series)")
-    window: int = Field(64, ge=4, le=512, description="Ventana: caracteres o pasos de contexto")
+    column: str | None = Field(None, max_length=200, description="Column to forecast (time series)")
+    window: int = Field(64, ge=4, le=512, description="Window: characters or time steps of context")
     model: S.SeqModel = Field(default_factory=S.SeqModel)
     train: S.SeqTrain = Field(default_factory=S.SeqTrain)
-    max_rows: int | None = Field(None, ge=100, le=200_000, description="Máximo de filas / imágenes")
+    max_rows: int | None = Field(None, ge=100, le=200_000, description="Max rows or images")
     seed: int = Field(0, ge=0, le=2**31 - 1)
     init_from: str | None = Field(None, pattern=r"^[a-f0-9]{8,32}$")
     gpu_priority: bool = False
@@ -52,21 +52,21 @@ def run(cfg: Config, device: str, tel: Telemetry, run_dir: Path, inputs: dict | 
     from .nn import wait_for_vram
 
     if not inputs or "dataset_dir" not in inputs:
-        raise ValueError("este trabajo necesita un dataset")
+        raise ValueError("this job needs a dataset")
     mode = MODES[inputs["dataset_kind"]]
     rec = _Recorder(tel)
     if inputs.get("wait_vram_mib") and device == "cuda":
         wait_for_vram(int(inputs["wait_vram_mib"]), tel)
-    tel.log("Cargando datos…")
+    tel.log("Loading data…")
     d = S.load(inputs, mode, cfg.column, cfg.max_rows, cfg.seed, device)
     if mode == "forecast" and d.split_idx["val"][1] - d.split_idx["val"][0] < 10:
-        raise ValueError("la serie es muy corta para validar")
+        raise ValueError("the series is too short to validate on")
     if mode == "forecast" and d.split_idx["train"][1] <= cfg.window + 1:
-        raise ValueError(f"la ventana ({cfg.window}) es más larga que el tramo de entrenamiento")
+        raise ValueError(f"the window ({cfg.window}) is longer than the training part of the series")
     tr = S.SeqTrainer(cfg.model, cfg.train, d, cfg.window, device, tel, run_dir, cfg.seed, inputs.get("init_from"))
-    what = {"text": f"{len(d.vocab)} caracteres distintos", "forecast": f"columna «{getattr(d, 'column', '')}»",
-            "rows": f"imágenes leídas fila por fila ({tr.block} pasos de {d.n_in} valores)"}[mode]
-    tel.log(f"{cfg.model.arch.upper()}: {tr.params:,} parámetros · {what}")
+    what = {"text": f"{len(d.vocab)} distinct characters", "forecast": f"column {getattr(d, 'column', '')}",
+            "rows": f"images read row by row ({tr.block} steps of {d.n_in} values)"}[mode]
+    tel.log(f"{cfg.model.arch.upper()}: {tr.params:,} parameters · {what}")
     (run_dir / "model.json").write_text(json.dumps({
         "mode": mode, "model": cfg.model.model_dump(), "block": tr.block, "n_in": d.n_in, "n_out": d.n_out,
         "vocab": d.vocab, "classes": d.classes, "mean": d.mean, "std": d.std}), encoding="utf-8")

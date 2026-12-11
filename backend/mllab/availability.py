@@ -16,7 +16,7 @@ from pathlib import Path
 GAME_STATES = {"paused-game", "paused-manual"}
 UNAVAILABLE_FLAG = "lab-unavailable.on"
 
-GUEST_BLOCKED_MSG = "El laboratorio no está disponible en este momento"
+GUEST_BLOCKED_MSG = "The lab is not available right now"
 
 
 @dataclass(frozen=True)
@@ -90,5 +90,5 @@ class Availability:
         """Applies to everyone (owner included): games take the GPU."""
         h = self.host()
         if h.gpu_paused:
-            return Verdict(False, "game", "GPU en pausa: hay un juego abierto (modo juego)")
+            return Verdict(False, "game", "The GPU is paused because a game is running")
         return Verdict(True)

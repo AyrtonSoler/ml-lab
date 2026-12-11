@@ -116,7 +116,7 @@ def clustering(data: Data, labels: np.ndarray, extra: dict | None = None) -> dic
 def importance(model, data: Data, names: list[str]) -> list[dict] | None:
     """Built-in importances (trees, boosting), |coefficients| (linear) or permutation importance (others)."""
     vals = None
-    kind = "modelo"
+    kind = "model"
     if hasattr(model, "feature_importances_"):
         vals = np.asarray(model.feature_importances_, dtype=float)
     elif hasattr(model, "coef_") and np.ndim(model.coef_) >= 1:
@@ -129,7 +129,7 @@ def importance(model, data: Data, names: list[str]) -> list[dict] | None:
         idx = sample_idx(len(data.X["val"]), 800, 0)
         r = permutation_importance(model, data.X["val"][idx], data.y["val"][idx], n_repeats=3, random_state=0, n_jobs=2)
         vals = r.importances_mean
-        kind = "permutación"
+        kind = "permutation"
     if vals is None or len(vals) != len(names):
         return None
     order = np.argsort(-vals)[:25]

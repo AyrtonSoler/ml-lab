@@ -29,11 +29,11 @@ def load(run_dir: Path):
 
     meta = json.loads((run_dir / "model.json").read_text(encoding="utf-8"))
     if meta.get("kind") != "image" or meta.get("task") != "classification":
-        raise ValueError("solo redes que clasifican imágenes")
+        raise ValueError("only networks that classify images")
     model = build(Graph.model_validate(meta["graph"]), tuple(meta["input_shape"]), meta["n_out"])
     ckpt = next((run_dir / f for f in ("best.pt", "last.pt") if (run_dir / f).is_file()), None)
     if ckpt is None:
-        raise FileNotFoundError("sin pesos")
+        raise FileNotFoundError("no weights")
     model.load_state_dict(torch.load(ckpt, map_location="cpu", weights_only=True))
     model.eval()
     return model, meta

@@ -59,9 +59,9 @@ def save_text(text: str, out_dir: Path) -> Ingested:
     """Plain text for character-level language models: one file, newlines normalized."""
     text = text.replace("\r\n", "\n").replace("\r", "\n").replace("\x00", "")
     if len(text) < 1000:
-        raise IngestError("el texto es demasiado corto (mínimo 1 000 caracteres)")
+        raise IngestError("the text is too short (at least 1,000 characters)")
     if len(text) > TEXT_MAX_CHARS:
-        raise IngestError(f"el texto es demasiado largo (máximo {TEXT_MAX_CHARS:,} caracteres)")
+        raise IngestError(f"the text is too long (at most {TEXT_MAX_CHARS:,} characters)")
     vocab = sorted(set(text))
     if len(vocab) > TEXT_MAX_VOCAB:
         raise IngestError(f"demasiados caracteres distintos ({len(vocab)} > {TEXT_MAX_VOCAB})")
@@ -72,11 +72,11 @@ def save_text(text: str, out_dir: Path) -> Ingested:
 
 def ingest_text(src: Path, out_dir: Path) -> Ingested:
     if src.stat().st_size > TEXT_MAX_CHARS * 4:
-        raise IngestError("el archivo de texto es demasiado grande")
+        raise IngestError("the text file is too large")
     try:
         text = src.read_bytes().decode("utf-8-sig")
     except UnicodeDecodeError:
-        raise IngestError("el texto debe estar en UTF-8") from None
+        raise IngestError("the text must be UTF-8") from None
     return save_text(text, out_dir)
 
 
@@ -84,11 +84,11 @@ def ingest_file(src: Path, original_name: str, out_dir: Path, limits: Limits, as
     ext = Path(original_name).suffix.lower()
     if as_text:
         if ext not in (".txt", ".md", ".csv", ".tsv", ".py", ".json"):
-            raise IngestError("como texto se aceptan .txt, .md, .py, .json, .csv o .tsv")
+            raise IngestError("text uploads can be .txt, .md, .py, .json, .csv or .tsv")
         return ingest_text(src, out_dir)
     if ext not in ALLOWED_EXT:
         raise IngestError(
-            f"formato no permitido ({ext or 'sin extensión'}); usa CSV, TSV, Parquet, NPZ o ZIP de imágenes")
+            f"file type not allowed ({ext or 'no extension'}). Use CSV, TSV, Parquet, NPZ or a ZIP of images")
     out_dir.mkdir(parents=True, exist_ok=True)
     if ext in (".csv", ".tsv", ".txt"):
         return _save_tabular(_read_delimited(src, ext), out_dir, limits)
@@ -97,7 +97,7 @@ def ingest_file(src: Path, original_name: str, out_dir: Path, limits: Limits, as
         try:
             df = pd.read_parquet(src)
         except Exception as e:  # noqa: BLE001
-            raise IngestError(f"Parquet inválido: {type(e).__name__}") from None
+            raise IngestError(f"invalid Parquet file: {type(e).__name__}") from None
         return _save_tabular(df, out_dir, limits)
     if ext == ".npz":
         _check_magic(src, b"PK", "NPZ")
@@ -110,13 +110,13 @@ def ingest_file(src: Path, original_name: str, out_dir: Path, limits: Limits, as
 def _check_magic(src: Path, magic: bytes, what: str) -> None:
     with open(src, "rb") as f:
         if f.read(len(magic)) != magic:
-            raise IngestError(f"el archivo no es un {what} válido")
+            raise IngestError(f"the file is not a valid {what}")
 
 
 def _read_delimited(src: Path, ext: str) -> pd.DataFrame:
     raw = src.read_bytes()[: 1 << 16]
     if b"\x00" in raw:
-        raise IngestError("el archivo parece binario, no texto delimitado")
+        raise IngestError("the file looks binary, not like delimited text")
     encoding = "utf-8"
     try:
         sample = raw.decode("utf-8-sig")
@@ -134,7 +134,7 @@ def _read_delimited(src: Path, ext: str) -> pd.DataFrame:
         return pd.read_csv(src, sep=sep, encoding="utf-8-sig" if encoding == "utf-8" else encoding,
                            engine="c", low_memory=False, on_bad_lines="error")
     except Exception as e:  # noqa: BLE001
-        raise IngestError(f"no se pudo leer el texto delimitado: {str(e)[:200]}") from None
+        raise IngestError(f"could not read the delimited text: {str(e)[:200]}") from None
 
 
 def _clean_columns(df: pd.DataFrame) -> pd.DataFrame:
@@ -154,7 +154,7 @@ def _clean_columns(df: pd.DataFrame) -> pd.DataFrame:
 
 def _save_tabular(df: pd.DataFrame, out_dir: Path, limits: Limits) -> Ingested:
     if df.shape[1] == 0 or df.shape[0] == 0:
-        raise IngestError("el dataset está vacío")
+        raise IngestError("the dataset is empty")
     if df.shape[1] > limits.max_columns:
         raise IngestError(f"demasiadas columnas ({df.shape[1]} > {limits.max_columns})")
     df = _clean_columns(df)
@@ -188,19 +188,19 @@ def _ingest_npz(src: Path, out_dir: Path, limits: Limits) -> Ingested:
             xk = next((k for k in ("X", "x", "images", "data", "features") if k in keys), None)
             yk = next((k for k in ("y", "labels", "label", "target", "targets") if k in keys), None)
             if xk is None:
-                raise IngestError("el NPZ debe tener un arreglo X (o images/data/features)")
+                raise IngestError("the NPZ needs an array named X (or images, data or features)")
             x = z[xk]
             y = z[yk] if yk else None
     except IngestError:
         raise
     except ValueError as e:
-        raise IngestError("el NPZ contiene objetos de Python (pickle); solo se aceptan arreglos numéricos") from e
+        raise IngestError("the NPZ contains Python objects (pickle). Only numeric arrays are accepted") from e
     except Exception as e:  # noqa: BLE001
-        raise IngestError(f"NPZ inválido: {type(e).__name__}") from None
+        raise IngestError(f"invalid NPZ file: {type(e).__name__}") from None
     if x.dtype == object or (y is not None and y.dtype == object):
-        raise IngestError("solo se aceptan arreglos numéricos")
+        raise IngestError("only numeric arrays are accepted")
     if y is not None and len(y) != len(x):
-        raise IngestError(f"X tiene {len(x)} filas pero y tiene {len(y)}")
+        raise IngestError(f"X has {len(x)} rows but y has {len(y)}")
 
     if x.ndim == 2:
         df = pd.DataFrame(x, columns=[f"x{i}" for i in range(x.shape[1])])
@@ -213,13 +213,13 @@ def _ingest_npz(src: Path, out_dir: Path, limits: Limits) -> Ingested:
         if x.shape[-1] not in (1, 3) and x.shape[1] in (1, 3):  # N,C,H,W -> N,H,W,C
             x = np.moveaxis(x, 1, -1)
         if x.shape[-1] not in (1, 3):
-            raise IngestError("las imágenes deben tener 1 o 3 canales")
+            raise IngestError("images must have 1 or 3 channels")
         if x.dtype != np.uint8:
             lo, hi = float(np.nanmin(x)), float(np.nanmax(x))
             x = ((x - lo) / ((hi - lo) or 1) * 255).round().astype(np.uint8)
         labels = (y if y is not None else np.zeros(len(x))).astype(np.int64)
         return _save_images(x, labels, None, None, out_dir)
-    raise IngestError(f"forma de X no soportada: {x.shape}")
+    raise IngestError(f"unsupported shape for X: {x.shape}")
 
 
 # ---------------------------------------------------------------------- images
@@ -243,13 +243,13 @@ def _ingest_image_zip(src: Path, out_dir: Path, limits: Limits) -> Ingested:
     try:
         zf = zipfile.ZipFile(src)
     except zipfile.BadZipFile:
-        raise IngestError("ZIP inválido") from None
+        raise IngestError("invalid ZIP file") from None
     with zf:
         members = [m for m in zf.infolist() if not m.is_dir()]
         if len(members) > limits.zip_max_files:
-            raise IngestError(f"el ZIP tiene demasiados archivos ({len(members)} > {limits.zip_max_files})")
+            raise IngestError(f"the ZIP has too many files ({len(members)} > {limits.zip_max_files})")
         if sum(m.file_size for m in members) > limits.zip_max_uncompressed:
-            raise IngestError("el ZIP descomprimido es demasiado grande")
+            raise IngestError("the ZIP is too large once extracted")
         items: list[tuple[str, zipfile.ZipInfo]] = []
         for m in members:
             # Paths are only used as labels; nothing is ever extracted to disk.
@@ -260,7 +260,7 @@ def _ingest_image_zip(src: Path, out_dir: Path, limits: Limits) -> Ingested:
                 continue
             items.append((safe_name(parts[-2], "sin_clase"), m))
         if not items:
-            raise IngestError("no se encontraron imágenes; el ZIP debe tener una carpeta por clase con imágenes dentro")
+            raise IngestError("no images found. The ZIP needs one folder per class with the images inside")
         classes = sorted({c for c, _ in items})
         index = {c: i for i, c in enumerate(classes)}
 

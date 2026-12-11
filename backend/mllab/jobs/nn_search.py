@@ -29,25 +29,25 @@ Optimizer = Literal["sgd", "momentum", "adam", "adamw", "rmsprop"]
 class Space(BaseModel):
     model_config = {"extra": "forbid"}
 
-    lr: bool = Field(True, description="Learning rate (escala log)")
+    lr: bool = Field(True, description="Learning rate (log scale)")
     lr_min: float = Field(1e-4, gt=0, le=1)
     lr_max: float = Field(3e-2, gt=0, le=1)
-    weight_decay: bool = Field(False, description="Weight decay (1e-6 a 1e-2)")
-    dropout: bool = Field(False, description="Probabilidad de todas las capas Dropout (0 a 0.6)")
-    width: bool = Field(False, description="Ancho: multiplica neuronas y filtros (×0.5 a ×2)")
-    optimizers: list[Optimizer] = Field(default_factory=list, max_length=5, description="Optimizadores a probar")
-    batch_sizes: list[int] = Field(default_factory=list, max_length=6, description="Tamaños de lote a probar")
-    activations: list[Activation] = Field(default_factory=list, max_length=8, description="Activaciones a probar")
+    weight_decay: bool = Field(False, description="Weight decay (1e-6 to 1e-2)")
+    dropout: bool = Field(False, description="Probability for every Dropout layer (0 to 0.6)")
+    width: bool = Field(False, description="Width: scales neurons and filters (×0.5 to ×2)")
+    optimizers: list[Optimizer] = Field(default_factory=list, max_length=5, description="Optimizers to try")
+    batch_sizes: list[int] = Field(default_factory=list, max_length=6, description="Batch sizes to try")
+    activations: list[Activation] = Field(default_factory=list, max_length=8, description="Activations to try")
 
     @model_validator(mode="after")
     def _check(self):
         if self.lr and self.lr_min >= self.lr_max:
-            raise ValueError("lr_min debe ser menor que lr_max")
+            raise ValueError("lr_min must be lower than lr_max")
         if any(not 1 <= b <= 4096 for b in self.batch_sizes):
-            raise ValueError("los tamaños de lote van de 1 a 4096")
+            raise ValueError("batch sizes go from 1 to 4096")
         if not (self.lr or self.weight_decay or self.dropout or self.width or len(self.optimizers) > 1
                 or len(self.batch_sizes) > 1 or len(self.activations) > 1):
-            raise ValueError("elige al menos un hiperparámetro para buscar")
+            raise ValueError("choose at least one hyperparameter to search")
         return self
 
 
@@ -59,9 +59,9 @@ class Config(BaseModel):
     recipe: Recipe = Field(default_factory=Recipe)
     train: TrainCfg = Field(default_factory=TrainCfg)
     space: Space = Field(default_factory=Space)
-    n_trials: int = Field(20, ge=2, le=200, description="Número de pruebas")
-    trial_epochs: int = Field(8, ge=1, le=100, description="Épocas por prueba")
-    pruning: bool = Field(True, description="Cortar pruebas malas antes de terminar")
+    n_trials: int = Field(20, ge=2, le=200, description="Number of trials")
+    trial_epochs: int = Field(8, ge=1, le=100, description="Epochs per trial")
+    pruning: bool = Field(True, description="Stop bad trials early")
     max_rows: int | None = Field(None, ge=100, le=200_000)
     seed: int = Field(0, ge=0, le=2**31 - 1)
     gpu_priority: bool = False
@@ -142,15 +142,15 @@ def run(cfg: Config, device: str, tel: Telemetry, run_dir: Path, inputs: dict | 
     from .nn import wait_for_vram
 
     if not inputs or "dataset_dir" not in inputs:
-        raise ValueError("este trabajo necesita un dataset")
+        raise ValueError("this job needs a dataset")
     if inputs.get("wait_vram_mib") and device == "cuda":
         wait_for_vram(int(inputs["wait_vram_mib"]), tel)
     optuna.logging.set_verbosity(optuna.logging.WARNING)
 
-    tel.log("Cargando datos…")
+    tel.log("Loading data…")
     data = nndata.load(inputs, cfg.recipe, cfg.max_rows, cfg.seed)
     if "val" not in data.X:
-        raise ValueError("la búsqueda necesita un split de validación (sube la fracción de validación)")
+        raise ValueError("the search needs a validation split. Raise the validation share")
     tel.status("running", device=device)
     base_graph, base_train = cfg.graph.model_dump(), {**cfg.train.model_dump(), "epochs": cfg.trial_epochs,
                                                       "early_stopping": 0}
@@ -229,7 +229,7 @@ def run(cfg: Config, device: str, tel: Telemetry, run_dir: Path, inputs: dict | 
 
     done = [r for r in records if r["state"] == "complete"]
     if not done:
-        raise ValueError("ninguna prueba terminó: revisa los rangos (¿learning rate demasiado alto?)")
+        raise ValueError("no trial finished. Check the ranges; the learning rate may be too high")
     best = min(done, key=lambda r: r["value"])
     importances: dict = {}
     if len(done) >= 4 and len(best["params"]) > 1:

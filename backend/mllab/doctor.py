@@ -81,7 +81,7 @@ def run() -> int:
             print(f"ok       {pkg}")
             continue
         if pkg in FEATURES:
-            print(f"WARN     {pkg}: no carga, se desactiva «{FEATURES[pkg]}» ({res['errors'][0][1][:120]})")
+            print(f"WARN     {pkg}: does not load, so {FEATURES[pkg]} is turned off ({res['errors'][0][1][:120]})")
             continue
         bad += 1
         blocked = any(any(h in msg for h in BLOCK_HINTS) for _, msg in res["errors"])

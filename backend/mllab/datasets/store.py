@@ -83,6 +83,12 @@ class DatasetStore:
         for r in rows:
             r["meta"] = json.loads(r["meta"])
         ready = {r["id"] for r in rows if r["owner_id"] is None}
+        for r in rows:  # names and descriptions of built-ins follow the catalog, not what was stored back then
+            b = builtin.CATALOG.get(r["id"].removeprefix(BUILTIN_PREFIX)) if r["owner_id"] is None else None
+            if b:
+                r["name"], r["meta"]["description"] = b.name, b.description
+                if not b.download_mb and r["meta"].get("builtin_version", 1) != b.version:
+                    self._rebuild(b.key)
         catalog = []
         for b in builtin.CATALOG.values():
             ds_id = BUILTIN_PREFIX + b.key
@@ -128,7 +134,7 @@ class DatasetStore:
             res = ingest_file(tmp, filename, folder, self.limits, as_text)
             size = _folder_size(folder)
             if not user.is_admin and self.usage(user.id) + size > self.quota_bytes:
-                raise IngestError("superas tu espacio para datasets; borra alguno primero")
+                raise IngestError("this would go over your dataset storage. Delete one first")
             return self._register(ds_id, user.id, safe_name(name or Path(filename).stem), "upload", res, folder,
                                   {"original_file": safe_name(filename)})
         except Exception:
@@ -154,11 +160,20 @@ class DatasetStore:
         try:
             shutil.rmtree(folder, ignore_errors=True)
             res = builtin.materialize(key, folder, self.cache, self.limits)
-            self._register(ds_id, None, b.name, "builtin", res, folder, {"description": b.description})
+            self._register(ds_id, None, b.name, "builtin", res, folder,
+                           {"description": b.description, "builtin_version": b.version})
             self.downloads.pop(key, None)
         except Exception as e:  # noqa: BLE001
             shutil.rmtree(folder, ignore_errors=True)
             self.downloads[key] = f"error: {type(e).__name__}: {str(e)[:160]}"
+
+    def _rebuild(self, key: str) -> None:
+        """Regenerate a local built-in whose generator changed (cheap: no download)."""
+        with self._lock:
+            if self.downloads.get(key) == "downloading":
+                return
+            self.downloads[key] = "downloading"
+        threading.Thread(target=self.materialize_builtin, args=(key,), name=f"ds-{key}", daemon=True).start()
 
     def start_builtin(self, key: str) -> str:
         with self._lock:
@@ -179,7 +194,7 @@ class DatasetStore:
     def set_target(self, ds: dict, target: str | None) -> dict:
         df = self.frame(ds)
         if target is not None and target not in df.columns:
-            raise ValueError("columna inexistente")
+            raise ValueError("no such column")
         meta = {**ds["meta"], "target": target}
         prof = profile_tabular(df, target)
         (self.root / ds["id"] / "profile.json").write_text(json.dumps(prof), encoding="utf-8")
@@ -215,7 +230,7 @@ class DatasetStore:
         df = self.frame(ds)
         for c in (x, y, color):
             if c and c not in df.columns:
-                raise ValueError(f"columna inexistente: {c}")
+                raise ValueError(f"no such column: {c}")
         cols = [x, y] + ([color] if color else [])
         sub = df[cols].dropna(subset=[x, y])
         if len(sub) > max_points:
@@ -248,7 +263,7 @@ class DatasetStore:
 
     def prepare(self, ds: dict, recipe: Recipe) -> dict:
         if ds["kind"] == "text":
-            raise ValueError("los textos no se preparan: el modelo de secuencias los lee tal cual")
+            raise ValueError("text datasets are not prepared. The sequence model reads them as they are")
         if ds["kind"] == "tabular":
             return prepare_tabular(self.frame(ds), recipe).summary
         return prepare_images(self.folder(ds), ds["meta"], recipe)
@@ -259,11 +274,11 @@ class DatasetStore:
         target = ds["meta"].get("target")
         feats = [c for c in df.columns if c != target and pd.api.types.is_numeric_dtype(df[c])]
         if not target or len(feats) < 2:
-            raise ValueError("se necesita un dataset con 2 columnas numéricas y una columna objetivo")
+            raise ValueError("this needs a dataset with 2 numeric columns and a target column")
         sub = df[[feats[0], feats[1], target]].dropna()
         cats = pd.Categorical(sub[target].astype("string"))
         if len(cats.categories) > 5:
-            raise ValueError("el playground 2D admite hasta 5 clases")
+            raise ValueError("the 2D playground handles up to 5 classes")
         x = sub[[feats[0], feats[1]]].to_numpy(np.float32)
         x = x - x.mean(axis=0)
         x = x / (np.abs(x).max() or 1)

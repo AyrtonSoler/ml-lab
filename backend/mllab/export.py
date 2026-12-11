@@ -62,14 +62,14 @@ def build_module(run: dict, run_dir: Path):
                     return self.net((x - self.mean) / self.std)
 
             module = WithNorm()
-            desc = {"input": f"float32 (N, {', '.join(map(str, meta['input_shape']))}): píxeles en [0, 1]"}
+            desc = {"input": f"float32 (N, {', '.join(map(str, meta['input_shape']))}): pixels in [0, 1]"}
         else:
             module = net
-            desc = {"input": f"float32 (N, {meta['input_shape'][0]}): variables ya preparadas (escaladas y codificadas "
-                             "como en el entrenamiento)", "features": meta.get("feature_names")}
+            desc = {"input": f"float32 (N, {meta['input_shape'][0]}): features prepared the same way as in training "
+                             "(scaled and encoded)", "features": meta.get("feature_names")}
         example = torch.rand(2, *meta["input_shape"])
-        desc["output"] = ("logits por clase (aplica softmax)" if meta["task"] == "classification"
-                          else f"valor estandarizado: y = salida × {meta['y_std']:.6g} + {meta['y_mean']:.6g}")
+        desc["output"] = ("one logit per class (apply softmax)" if meta["task"] == "classification"
+                          else f"standardized value: y = output × {meta['y_std']:.6g} + {meta['y_mean']:.6g}")
         desc["classes"] = meta.get("classes")
     elif kind == "seq":
         from .nn import seq as S
@@ -77,18 +77,18 @@ def build_module(run: dict, run_dir: Path):
         module, meta = S.load_for_inference(run_dir)
         if meta["mode"] == "text":
             example = torch.zeros(2, min(16, meta["block"]), dtype=torch.long)
-            desc = {"input": f"int64 (N, T ≤ {meta['block']}): índices de caracteres",
-                    "output": "logits (N, T, vocabulario): el siguiente carácter en cada posición",
+            desc = {"input": f"int64 (N, T ≤ {meta['block']}): character indices",
+                    "output": "logits (N, T, vocabulary): the next character at each position",
                     "vocab": meta["vocab"]}
         elif meta["mode"] == "forecast":
             example = torch.zeros(2, meta["block"], 1)
             desc = {"input": f"float32 (N, T ≤ {meta['block']}, 1): serie normalizada (x − {meta['mean']:.6g}) / "
                              f"{meta['std']:.6g}",
-                    "output": "predicción del siguiente valor en cada posición (normalizada)"}
+                    "output": "the predicted next value at each position (normalized)"}
         else:
             example = torch.zeros(2, meta["block"], meta["n_in"])
-            desc = {"input": f"float32 (N, {meta['block']}, {meta['n_in']}): imagen fila por fila, normalizada",
-                    "output": "logits por clase", "classes": meta.get("classes")}
+            desc = {"input": f"float32 (N, {meta['block']}, {meta['n_in']}): the image row by row, normalized",
+                    "output": "one logit per class", "classes": meta.get("classes")}
     elif kind == "vae":
         from .jobs import vae
 
@@ -104,8 +104,8 @@ def build_module(run: dict, run_dir: Path):
                 return self.dec(z).sigmoid().view(-1, c, h, w)
 
         module, example = Decoder(), torch.zeros(2, meta["latent"])
-        desc = {"input": f"float32 (N, {meta['latent']}): punto del espacio latente",
-                "output": f"float32 (N, {', '.join(map(str, meta['shape']))}): imagen en [0, 1]"}
+        desc = {"input": f"float32 (N, {meta['latent']}): a point in latent space",
+                "output": f"float32 (N, {', '.join(map(str, meta['shape']))}): image in [0, 1]"}
     elif kind == "rl":
         from .rl import agents, envs
 
@@ -126,9 +126,9 @@ def build_module(run: dict, run_dir: Path):
             net.load_state_dict({k[len(prefix):]: v for k, v in state.items() if k.startswith(prefix)})
         module, example = net, torch.zeros(2, env.OBS)
         desc = {"input": f"float32 (N, {env.OBS}): {', '.join(env.FEATURES)}",
-                "output": f"una puntuación por acción ({', '.join(env.ACTIONS)}); se elige la mayor"}
+                "output": f"one score per action ({', '.join(env.ACTIONS)}); the highest is chosen"}
     else:
-        raise ExportError("este tipo de run no tiene un modelo exportable")
+        raise ExportError("this kind of run has no model to export")
     module.eval()
     return module, example, desc
 
@@ -139,7 +139,7 @@ def export(run: dict, run_dir: Path, fmt: str) -> tuple[Path, dict]:
     if fmt not in FORMATS:
         raise ExportError("formato desconocido")
     if fmt == "onnx" and not onnx_available():
-        raise ExportError("la exportación a ONNX no está disponible en este servidor")
+        raise ExportError("ONNX export is not available on this server")
     out = run_dir / "export" / f"model{FORMATS[fmt]}"
     desc_path = run_dir / "export" / "model.json"
     if out.is_file() and desc_path.is_file() and out.stat().st_mtime >= _weights(run_dir).stat().st_mtime:

@@ -27,32 +27,32 @@ Mode = Literal["text", "forecast", "rows"]
 class SeqModel(BaseModel):
     model_config = {"extra": "forbid"}
 
-    arch: Arch = Field("lstm", description="Arquitectura")
-    hidden: int = Field(128, ge=4, le=2048, description="Tamaño oculto (RNN) o d_model (Transformer)")
-    layers: int = Field(2, ge=1, le=12, description="Capas apiladas")
-    heads: int = Field(4, ge=1, le=16, description="Cabezas de atención (Transformer)")
+    arch: Arch = Field("lstm", description="Architecture")
+    hidden: int = Field(128, ge=4, le=2048, description="Hidden size (RNN) or d_model (Transformer)")
+    layers: int = Field(2, ge=1, le=12, description="Stacked layers")
+    heads: int = Field(4, ge=1, le=16, description="Attention heads (Transformer)")
     dropout: float = Field(0.1, ge=0.0, le=0.7, description="Dropout")
-    embed: int = Field(64, ge=4, le=1024, description="Tamaño del embedding de caracteres (RNN con texto)")
+    embed: int = Field(64, ge=4, le=1024, description="Character embedding size (RNN on text)")
 
     @model_validator(mode="after")
     def _check(self):
         if self.arch == "transformer" and self.hidden % self.heads:
-            raise ValueError(f"d_model ({self.hidden}) debe ser múltiplo del número de cabezas ({self.heads})")
+            raise ValueError(f"d_model ({self.hidden}) must be a multiple of the number of heads ({self.heads})")
         return self
 
 
 class SeqTrain(BaseModel):
     model_config = {"extra": "forbid"}
 
-    optimizer: Literal["sgd", "momentum", "adam", "adamw", "rmsprop"] = Field("adamw", description="Optimizador")
+    optimizer: Literal["sgd", "momentum", "adam", "adamw", "rmsprop"] = Field("adamw", description="Optimizer")
     lr: float = Field(3e-3, gt=0, le=1, description="Learning rate")
     weight_decay: float = Field(0.0, ge=0, le=1, description="Weight decay")
     scheduler: Literal["none", "cosine", "onecycle", "step"] = Field("cosine", description="Scheduler")
-    epochs: int = Field(10, ge=1, le=500, description="Épocas")
-    steps_per_epoch: int = Field(300, ge=10, le=20000, description="Pasos por época (texto: lotes al azar)")
-    batch_size: int = Field(64, ge=1, le=4096, description="Tamaño de lote")
-    grad_clip: float = Field(1.0, ge=0, le=100, description="Recorte de norma del gradiente (0 = no)")
-    early_stopping: int = Field(0, ge=0, le=100, description="Paciencia en épocas sin mejorar (0 = no)")
+    epochs: int = Field(10, ge=1, le=500, description="Epochs")
+    steps_per_epoch: int = Field(300, ge=10, le=20000, description="Steps per epoch (text: random batches)")
+    batch_size: int = Field(64, ge=1, le=4096, description="Batch size")
+    grad_clip: float = Field(1.0, ge=0, le=100, description="Clip the gradient norm (0 = off)")
+    early_stopping: int = Field(0, ge=0, le=100, description="Stop after N epochs with no improvement (0 = off)")
 
 
 OPT_STATES = {"sgd": 0, "momentum": 1, "rmsprop": 1, "adam": 2, "adamw": 2}
@@ -210,15 +210,15 @@ def gates(model, x):
             i, f, g, o = i.sigmoid(), f.sigmoid(), g.tanh(), o.sigmoid()
             c = f * c + i * g
             h = o * c.tanh()
-            vals = {"entrada": i, "olvido": f, "salida": o}
-            out.setdefault("celda", []).append(round(float(c.norm() / math.sqrt(len(c))), 4))
+            vals = {"input": i, "forget": f, "output": o}
+            out.setdefault("cell", []).append(round(float(c.norm() / math.sqrt(len(c))), 4))
         else:  # gru
             ir, iz, inn = gi.chunk(3)
             hr, hz, hn = gh.chunk(3)
             rg, z = (ir + hr).sigmoid(), (iz + hz).sigmoid()
             n = (inn + rg * hn).tanh()
             h = (1 - z) * n + z * h
-            vals = {"reinicio": rg, "actualización": z}
+            vals = {"reset": rg, "update": z}
         for k, v in vals.items():
             out.setdefault(k, []).append(round(float(v.mean()), 4))
     return out
@@ -270,10 +270,10 @@ def load(inputs: dict, mode: str, column: str | None, max_rows: int | None, seed
         series_meta = (inputs.get("meta") or {}).get("series") or {}
         col = column or series_meta.get("value")
         if not col or col not in df.columns:
-            raise ValueError("elige la columna numérica que quieres pronosticar")
+            raise ValueError("choose the numeric column to forecast")
         y = pd.to_numeric(df[col], errors="coerce").interpolate(limit_direction="both").to_numpy(np.float32)
         if np.isnan(y).all() or len(y) < 50:
-            raise ValueError("la serie necesita al menos 50 valores numéricos")
+            raise ValueError("the series needs at least 50 numeric values")
         if max_rows:
             y = y[-max_rows:]
         n = len(y)
@@ -623,7 +623,7 @@ class SeqTrainer:
                 else:
                     stale += 1
                 if tc.early_stopping and stale >= tc.early_stopping:
-                    tel.log(f"Early stopping: {stale} épocas sin mejorar (mejor: época {self.best['epoch']})")
+                    tel.log(f"Early stopping: {stale} epochs without improvement (best was epoch {self.best['epoch']})")
                     stopped_early = True
                     break
         except StopJob:
@@ -683,7 +683,7 @@ def load_for_inference(run_dir: Path):
     model = build(cfg, m["mode"], m["block"], m["n_in"], m["n_out"])
     ckpt = next((run_dir / f for f in ("best.pt", "last.pt") if (run_dir / f).is_file()), None)
     if ckpt is None:
-        raise FileNotFoundError("sin pesos")
+        raise FileNotFoundError("no weights")
     model.load_state_dict(torch.load(ckpt, map_location="cpu", weights_only=True))
     model.eval()
     return model, m

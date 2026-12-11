@@ -21,7 +21,7 @@ class Pendulo:
     """Cart-pole with the standard equations of motion (Barto, Sutton & Anderson, 1983)."""
 
     OBS, ACTIONS = 4, ["izquierda", "derecha"]
-    FEATURES = ["posición", "velocidad", "ángulo", "vel. angular"]
+    FEATURES = ["position", "velocity", "angle", "angular velocity"]
     MAX_STEPS = 500
     G, M_CART, M_POLE, HALF_LEN, FORCE, DT = 9.8, 1.0, 0.1, 0.5, 10.0, 0.02
     X_LIMIT, ANGLE_LIMIT = 2.4, 12 * math.pi / 180
@@ -66,9 +66,9 @@ class Pendulo:
 class Serpiente:
     """Snake on an N×N grid. Observation: danger ahead/left/right, current direction, where the food is."""
 
-    OBS, ACTIONS = 11, ["seguir", "girar izq.", "girar der."]
-    FEATURES = ["peligro al frente", "peligro a la izq.", "peligro a la der.", "va ↑", "va →", "va ↓", "va ←",
-                "comida ↑", "comida →", "comida ↓", "comida ←"]
+    OBS, ACTIONS = 11, ["straight", "turn left", "turn right"]
+    FEATURES = ["danger ahead", "danger left", "danger right", "moving ↑", "moving →", "moving ↓", "moving ←",
+                "food ↑", "food →", "food ↓", "food ←"]
     N = 12
     DIRS = [(0, -1), (1, 0), (0, 1), (-1, 0)]  # up, right, down, left (x, y)
 
@@ -187,4 +187,4 @@ class Atrapa:
 
 
 ENVS = {"pendulo": Pendulo, "serpiente": Serpiente, "atrapa": Atrapa}
-NAMES = {"pendulo": "Carro y péndulo", "serpiente": "Serpiente", "atrapa": "Atrapa"}
+NAMES = {"pendulo": "Cart and pole", "serpiente": "Snake", "atrapa": "Catch"}

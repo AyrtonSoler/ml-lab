@@ -188,7 +188,7 @@ def test_tsne_streams_frames_in_its_own_process():
 
 
 def test_wrong_task_is_explained(folders):
-    with pytest.raises(ValueError, match="no sirve para"):
+    with pytest.raises(ValueError, match="cannot do"):
         _run(folders, "diabetes", "logistic")
     with pytest.raises(ValueError):
         classic.Config(algo="knn", params={"k": 0}, dataset="x")

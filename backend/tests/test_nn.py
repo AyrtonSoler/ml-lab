@@ -33,7 +33,7 @@ def test_lenet_shapes_and_params_match_torch():
     info = infer(Graph.model_validate(LENET), (1, 28, 28), 10)
     shapes = [r["shape"] for r in info["layers"]]
     assert shapes[:5] == [[6, 28, 28], [6, 14, 14], [16, 10, 10], [16, 5, 5], [400]]
-    assert info["layers"][-1] == {"path": "salida", "type": "head", "shape": [10], "params": 850, "flatten": False}
+    assert info["layers"][-1] == {"path": "output", "type": "head", "shape": [10], "params": 850, "flatten": False}
     net = build(Graph.model_validate(LENET), (1, 28, 28), 10)  # build() asserts the same parameter count
     assert sum(p.numel() for p in net.parameters()) == info["params"] == 61706
 
@@ -45,13 +45,13 @@ def test_residual_projection_and_readable_errors():
     build(Graph.model_validate(SMALL_CNN), (3, 32, 32), 10)
     with pytest.raises(GraphError, match="Flatten"):
         infer(Graph.model_validate({"layers": [{"type": "dense"}]}), (1, 8, 8), 10)
-    with pytest.raises(GraphError, match="imagen"):
+    with pytest.raises(GraphError, match="needs an image"):
         infer(Graph.model_validate({"layers": [{"type": "conv"}]}), (4,), 3)
-    with pytest.raises(GraphError, match="más chica"):
+    with pytest.raises(GraphError, match="smaller than"):
         infer(Graph.model_validate({"layers": [{"type": "pool"}] * 4}), (1, 8, 8), 10)
     with pytest.raises(ValueError):
         Graph.model_validate({"layers": [{"type": "lambda", "code": "import os"}]})
-    with pytest.raises(GraphError, match="máximo"):
+    with pytest.raises(GraphError, match="the limit is"):
         infer(Graph.model_validate({"layers": [{"type": "dense", "units": 8192}] * 2}), (8192,), 10)
 
 
@@ -112,7 +112,7 @@ def test_layer_stats_and_regression(folders, tmp_path):
     layers = tel.messages("layers")
     assert layers, "layer stats are sent while subscribed"
     payload = layers[-1]["data"]
-    assert [ly["path"] for ly in payload["layers"]] == ["1", "2", "salida"]
+    assert [ly["path"] for ly in payload["layers"]] == ["1", "2", "output"]
     first = payload["layers"][0]
     assert sum(first["w"]["counts"]) == 10 * 32 and first["g_norm"] > 0 and 0 < first["update_ratio"] < 1
     assert set(payload["activations"]["2"]) == {"dead", "mean", "std", "saturated"}  # tanh layer
@@ -154,7 +154,7 @@ def test_early_stopping_and_continuation(folders, tmp_path):
 
 
 def test_wrong_loss_is_explained(folders, tmp_path):
-    with pytest.raises(ValueError, match="entropía cruzada"):
+    with pytest.raises(ValueError, match="cross-entropy"):
         _run(folders, tmp_path, "diabetes", MLP, loss="cross_entropy")
 
 
@@ -252,7 +252,7 @@ def test_search_apply_and_space_validation():
     assert g["layers"][1]["p"] == 0.333 and g["layers"][2]["layers"][0]["filters"] == 16
     assert g["layers"][2]["layers"][0]["activation"] == "none" and g["layers"][2]["activation"] == "gelu"
     assert t["lr"] == 0.02
-    with pytest.raises(ValueError, match="al menos"):
+    with pytest.raises(ValueError, match="at least one"):
         Space(lr=False)
     with pytest.raises(ValueError, match="lr_min"):
         Space(lr_min=0.1, lr_max=0.01)

@@ -117,7 +117,7 @@ def test_guest_run_quota(app_client: TestClient, settings: Settings):
 
     _wait_done(app_client, first.json()["run"])
     r = app_client.post("/api/jobs", json=SMALL_JOB)
-    assert r.status_code == 429 and "borra" in r.json()["detail"]
+    assert r.status_code == 429 and "Delete some" in r.json()["detail"]
     assert app_client.delete(f"/api/runs/{first.json()['run']}").status_code == 200
     assert app_client.post("/api/jobs", json=SMALL_JOB).status_code == 201
 
@@ -134,5 +134,5 @@ def test_guest_time_limit_stops_job(tmp_path):
     while time.time() < deadline and db.get_run(run_id)["status"] not in ("stopped", "done", "failed"):
         time.sleep(0.2)
     assert db.get_run(run_id)["status"] == "stopped"
-    assert any(m.get("type") == "log" and "Límite" in m.get("text", "") for m in msgs)
+    assert any(m.get("type") == "log" and "Guest jobs" in m.get("text", "") for m in msgs)
     jm.shutdown()

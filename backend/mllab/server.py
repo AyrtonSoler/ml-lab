@@ -84,7 +84,7 @@ class DecodeIn(BaseModel):
     @classmethod
     def _finite(cls, v):
         if any(len(p) > 64 or not all(math.isfinite(x) and abs(x) < 1e3 for x in p) for p in v):
-            raise ValueError("puntos inválidos")
+            raise ValueError("invalid points")
         return v
 
 
@@ -321,7 +321,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.patch("/api/admin/users/{user_id}")
     def admin_user_patch(user_id: int, body: UserPatch, a: AdminDep) -> dict:
         if user_id == a.id and body.disabled:
-            raise HTTPException(400, "no puedes desactivar tu propia cuenta")
+            raise HTTPException(400, "you cannot disable your own account")
         try:
             if body.disabled is not None:
                 st.accounts.set_disabled(user_id, body.disabled)
@@ -406,8 +406,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if len(st.manager.active(u.id)) >= limit:
             raise HTTPException(429, f"limit of {limit} simultaneous job(s) reached")
         if not u.is_admin and st.db.count_runs(u.id) >= settings.guest_max_runs:
-            raise HTTPException(429, f"tienes {settings.guest_max_runs} runs guardados: "
-                                     "borra algunos para entrenar más")
+            raise HTTPException(429, f"you have {settings.guest_max_runs} saved runs, the most a guest can keep. "
+                                     "Delete some to train again")
 
         build_inputs = None
         ds_id = getattr(cfg, "dataset", None)
@@ -416,7 +416,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if ds is None:
                 raise HTTPException(404, "dataset not found")
             if ds["kind"] == "text" and body.kind != "seq":
-                raise HTTPException(422, "los datasets de texto se entrenan en Secuencias")
+                raise HTTPException(422, "text datasets are trained on the Sequences page")
             if jobs.input_mode(body.kind) == "dataset":
                 ds_inputs = {"dataset_dir": str(st.datasets.folder(ds)), "dataset_kind": ds["kind"],
                              "meta": ds["meta"]}
@@ -462,7 +462,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         else:
             r = recipe if recipe.target else recipe.model_copy(update={"target": ds["meta"].get("target")})
             if not r.target:
-                raise HTTPException(422, "elige una columna objetivo")
+                raise HTTPException(422, "choose a target column")
             try:
                 p = prepare_tabular(st.datasets.frame(ds), r)
             except ValueError as e:
@@ -493,14 +493,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             src = st.db.get_run(cfg.init_from)
             folder = settings.runs_dir / cfg.init_from
             if src is None or src["kind"] != "nn" or not (u.is_admin or src["owner_id"] == u.id):
-                raise HTTPException(404, "run de origen no encontrado")
+                raise HTTPException(404, "source run not found")
             ckpt = next((folder / f for f in ("best.pt", "last.pt") if (folder / f).is_file()), None)
             model = folder / "model.json"
             if ckpt is None or not model.is_file():
-                raise HTTPException(422, "ese run no tiene pesos guardados")
+                raise HTTPException(422, "that run has no saved weights")
             m = json.loads(model.read_text(encoding="utf-8"))
             if m["graph"] != cfg.graph.model_dump() or m["input_shape"] != list(shape) or m["n_out"] != n_out:
-                raise HTTPException(422, "la arquitectura o los datos no coinciden con los del run de origen")
+                raise HTTPException(422, "the architecture or the data does not match the source run")
             out["init_from"] = str(ckpt)
         if device == "cuda":
             out.update(_lease_decision(vram_mib(info, cfg.train.batch_size, cfg.train.optimizer, ds_bytes),
@@ -514,12 +514,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return {}
         free, total = fv
         if need > total - 300:
-            raise HTTPException(422, f"el modelo necesita ~{need} MiB de VRAM y la GPU tiene {total} MiB: "
-                                     "reduce el lote o el tamaño del modelo")
+            raise HTTPException(422, f"the model needs about {need} MiB of VRAM and the GPU has {total} MiB. "
+                                     "Use a smaller batch or a smaller model")
         if priority or need > free - 256:
             if not u.is_admin:
-                raise HTTPException(423, {"reason": "vram", "message": "No hay memoria de GPU libre "
-                                          f"suficiente ahora (necesita ~{need} MiB, libres {free} MiB)"})
+                raise HTTPException(423, {"reason": "vram", "message": "Not enough free GPU memory right now "
+                                          f"(needs about {need} MiB, {free} MiB free)"})
             if st.lease.enabled:
                 return {"lease": True, "wait_vram_mib": need}
         return {}
@@ -528,7 +528,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         from .jobs import vae
 
         if ds["kind"] != "image":
-            raise HTTPException(422, "el autoencoder necesita un dataset de imágenes")
+            raise HTTPException(422, "the autoencoder needs an image dataset")
         h, w, c = ds["meta"]["shape"]
         if device != "cuda":
             return {}
@@ -541,7 +541,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         mode = MODES.get(ds["kind"])
         if mode is None:
-            raise HTTPException(422, "dataset no compatible")
+            raise HTTPException(422, "this dataset cannot be used here")
         if mode == "text":
             v = int(ds["meta"].get("vocab") or ds["cols"])
             return {"mode": mode, "block": cfg.window, "n_in": v, "n_out": v,
@@ -550,7 +550,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             col = cfg.column or (ds["meta"].get("series") or {}).get("value")
             cols = {c["name"]: c for c in st.datasets.profile(ds).get("columns", [])}
             if not col or col not in cols or cols[col].get("kind") != "numeric":
-                raise HTTPException(422, "elige una columna numérica para pronosticar")
+                raise HTTPException(422, "choose a numeric column to forecast")
             return {"mode": mode, "block": cfg.window, "n_in": 1, "n_out": 1, "bytes": int(ds["rows"]) * 4,
                     "column": col}
         h, w, c = ds["meta"]["shape"]
@@ -563,20 +563,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         sh = _seq_shape(ds, cfg)
         params = S.count_params(cfg.model, sh["mode"], sh["block"], sh["n_in"], sh["n_out"])
         if params > 200_000_000:
-            raise HTTPException(422, f"modelo demasiado grande ({params:,} parámetros)")
+            raise HTTPException(422, f"model too large ({params:,} parameters)")
         out: dict = {}
         if cfg.init_from:
             src = st.db.get_run(cfg.init_from)
             folder = settings.runs_dir / cfg.init_from
             if src is None or src["kind"] != "seq" or not (u.is_admin or src["owner_id"] == u.id):
-                raise HTTPException(404, "run de origen no encontrado")
+                raise HTTPException(404, "source run not found")
             ckpt = next((folder / f for f in ("best.pt", "last.pt") if (folder / f).is_file()), None)
             if ckpt is None or not (folder / "model.json").is_file():
-                raise HTTPException(422, "ese run no tiene pesos guardados")
+                raise HTTPException(422, "that run has no saved weights")
             m = json.loads((folder / "model.json").read_text(encoding="utf-8"))
             if (m["model"] != cfg.model.model_dump() or m["mode"] != sh["mode"] or m["block"] != sh["block"]
                     or m["n_in"] != sh["n_in"]):
-                raise HTTPException(422, "el modelo o los datos no coinciden con los del run de origen")
+                raise HTTPException(422, "the model or the data does not match the source run")
             out["init_from"] = str(ckpt)
         if device == "cuda":
             out.update(_lease_decision(S.vram_mib(cfg.model, cfg.train, sh["block"], params, sh["bytes"]),
@@ -619,7 +619,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         run = _owned_run(run_id, u)
         if run["kind"] not in kinds:
-            raise HTTPException(422, f"este run no sirve para {what}")
+            raise HTTPException(422, f"this run cannot be used to {what}")
         folder = settings.runs_dir / run_id
         weights = folder / "best.pt" if (folder / "best.pt").exists() else folder / "last.pt"
         mtime = weights.stat().st_mtime if weights.exists() else 0
@@ -629,7 +629,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             try:
                 model, meta = loader(folder)
             except (FileNotFoundError, KeyError):
-                raise HTTPException(409, "el modelo aún no tiene pesos guardados") from None
+                raise HTTPException(409, "the model has no saved weights yet") from None
             except ValueError as e:
                 raise HTTPException(422, str(e)) from None
             if len(_models) >= 4:
@@ -645,10 +645,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         def loader(folder: Path):
             model, meta = S.load_for_inference(folder)
             if meta["mode"] != "text":
-                raise ValueError("solo los modelos de texto generan texto")
+                raise ValueError("only text models can generate text")
             return model, meta
 
-        model, meta = _cached_model(run_id, u, ("seq",), loader, "generar texto")
+        model, meta = _cached_model(run_id, u, ("seq",), loader, "generate text")
         with _infer_lock:
             return S.generate(model, meta["vocab"], meta["block"], body.prompt, body.length, body.temperature,
                               body.top_k, details=True)
@@ -658,16 +658,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         """Probabilities, saliency, Grad-CAM and layer activations of an image classifier for one image."""
         from .nn import explain as X
 
-        model, meta = _cached_model(run_id, u, ("nn",), X.load, "explicar imágenes")
+        model, meta = _cached_model(run_id, u, ("nn",), X.load, "explain images")
         c, h, w = meta["input_shape"]
         try:
             raw = np.frombuffer(base64.b64decode(body.pixels, validate=True), dtype=np.uint8)
         except ValueError:
-            raise HTTPException(422, "pixels: base64 inválido") from None
+            raise HTTPException(422, "pixels: invalid base64") from None
         if raw.size != h * w * c:
-            raise HTTPException(422, f"la imagen debe ser de {h}×{w}×{c}")
+            raise HTTPException(422, f"the image must be {h}×{w}×{c}")
         if body.target is not None and not 0 <= body.target < meta["n_out"]:
-            raise HTTPException(422, "clase fuera de rango")
+            raise HTTPException(422, "class out of range")
         with _infer_lock:
             return X.explain(model, meta, raw.reshape(h, w, c), body.target)
 
@@ -678,7 +678,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         from .jobs import vae
 
-        model, meta = _cached_model(run_id, u, ("vae",), vae.load_decoder, "decodificar")
+        model, meta = _cached_model(run_id, u, ("vae",), vae.load_decoder, "decode")
         z = torch.zeros(len(body.points), meta["latent"])
         for i, p in enumerate(body.points):
             z[i, : min(len(p), meta["latent"])] = torch.tensor(p[: meta["latent"]])
@@ -741,7 +741,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if not f.is_file() and which == "best":
             f = folder / "last.pt"
         if not f.is_file():
-            raise HTTPException(404, "sin checkpoint")
+            raise HTTPException(404, "no checkpoint")
         return FileResponse(f, filename=f"mllab-{run_id[:6]}-{f.name}", media_type="application/octet-stream")
 
     @app.get("/api/runs/{run_id}/export")
@@ -751,12 +751,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         run = _owned_run(run_id, u)
         if run["status"] not in ("done", "stopped"):
-            raise HTTPException(409, "el run aún no termina")
+            raise HTTPException(409, "the run has not finished yet")
         try:
             with _infer_lock:
                 path, desc = E.export(run, settings.runs_dir / run_id, format)
         except FileNotFoundError:
-            raise HTTPException(409, "este run no tiene pesos guardados") from None
+            raise HTTPException(409, "this run has no saved weights") from None
         except E.ExportError as e:
             raise HTTPException(422, str(e)) from None
         st.db.audit(u.id, "run.export", {"run": run_id, "format": format})
@@ -787,10 +787,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         run = _owned_run(run_id, u)
         if any(h.run_id == run_id for h in st.manager.active()):
-            raise HTTPException(409, "detén el run antes de borrarlo")
+            raise HTTPException(409, "stop the run before deleting it")
         folder = (settings.runs_dir / run_id).resolve()
         if folder.parent != settings.runs_dir.resolve():
-            raise HTTPException(400, "ruta inválida")
+            raise HTTPException(400, "invalid path")
         shutil.rmtree(folder, ignore_errors=True)
         st.db.delete_run(run_id)
         for key in [k for k in _models if k[1] == run_id]:
@@ -835,7 +835,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         _owned_run(run_id, u)
         if body.cmd == "resume" and run_id in st.system_paused and not u.is_admin:
             raise HTTPException(423, {"reason": st.system_paused[run_id],
-                                      "message": "El laboratorio no está disponible en este momento"})
+                                      "message": "The lab is not available right now"})
         if body.cmd == "set" and set(body.params) - LIVE_PARAMS:
             raise HTTPException(422, f"only {sorted(LIVE_PARAMS)} can be changed live")
         ok = st.manager.command(run_id, {"cmd": body.cmd, "params": body.params})
@@ -852,7 +852,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if ds is None:
             raise HTTPException(404, "dataset not found")
         if write and not (u.is_admin or ds["owner_id"] == u.id):
-            raise HTTPException(403, "solo el dueño puede modificar este dataset")
+            raise HTTPException(403, "only the owner can change this dataset")
         return ds
 
     @app.get("/api/datasets")
@@ -867,7 +867,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         limit = (settings.max_upload_mb_admin if u.is_admin else settings.max_upload_mb_user) * 2**20
         declared = request.headers.get("content-length")
         if declared and declared.isdigit() and int(declared) > limit:
-            raise HTTPException(413, f"archivo demasiado grande (máximo {limit // 2**20} MB)")
+            raise HTTPException(413, f"file too large (the limit is {limit // 2**20} MB)")
         tmp_dir = settings.cache_dir / "uploads"
         tmp_dir.mkdir(parents=True, exist_ok=True)
         tmp = tmp_dir / uuid.uuid4().hex
@@ -877,10 +877,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 async for chunk in request.stream():
                     size += len(chunk)
                     if size > limit:
-                        raise HTTPException(413, f"archivo demasiado grande (máximo {limit // 2**20} MB)")
+                        raise HTTPException(413, f"file too large (the limit is {limit // 2**20} MB)")
                     f.write(chunk)
             if size == 0:
-                raise HTTPException(422, "archivo vacío")
+                raise HTTPException(422, "empty file")
             try:
                 ds = await asyncio.to_thread(st.datasets.create_from_upload, u, tmp, filename, name, as_text)
             except IngestError as e:
@@ -896,7 +896,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if b is None:
             raise HTTPException(404, "unknown built-in dataset")
         if b.download_mb and not u.is_admin:
-            raise HTTPException(403, "solo el admin puede descargar datasets de internet")
+            raise HTTPException(403, "only the admin can download datasets from the internet")
         status = st.datasets.start_builtin(key)
         st.db.audit(u.id, "dataset.builtin", {"key": key})
         return {"status": status}
@@ -926,7 +926,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                      sort: Annotated[str | None, Query(max_length=64)] = None, desc: bool = False) -> dict:
         ds = _ds(ds_id, u)
         if ds["kind"] != "tabular":
-            raise HTTPException(422, "no es un dataset tabular")
+            raise HTTPException(422, "not a table dataset")
         return st.datasets.rows(ds, offset, limit, sort, desc)
 
     @app.get("/api/datasets/{ds_id}/scatter")
@@ -946,7 +946,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                        label: Annotated[int | None, Query(ge=0)] = None) -> dict:
         ds = _ds(ds_id, u)
         if ds["kind"] != "image":
-            raise HTTPException(422, "no es un dataset de imágenes")
+            raise HTTPException(422, "not an image dataset")
         return st.datasets.images(ds, offset, limit, label)
 
     @app.get("/api/datasets/{ds_id}/text")
@@ -954,14 +954,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                      limit: Annotated[int, Query(ge=1, le=20000)] = 4000) -> dict:
         ds = _ds(ds_id, u)
         if ds["kind"] != "text":
-            raise HTTPException(422, "no es un dataset de texto")
+            raise HTTPException(422, "not a text dataset")
         return st.datasets.text(ds, offset, limit)
 
     @app.post("/api/datasets/{ds_id}/target")
     def dataset_target(ds_id: str, body: TargetIn, u: UserDep) -> dict:
         ds = _ds(ds_id, u, write=True)
         if ds["owner_id"] is None and not u.is_admin:
-            raise HTTPException(403, "solo el admin modifica datasets integrados")
+            raise HTTPException(403, "only the admin can change built-in datasets")
         try:
             ds = st.datasets.set_target(ds, body.target)
         except ValueError as e:
@@ -980,7 +980,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def delete_dataset(ds_id: str, u: UserDep) -> dict:
         ds = _ds(ds_id, u, write=True)
         if ds["owner_id"] is None and not u.is_admin:
-            raise HTTPException(403, "solo el admin borra datasets integrados")
+            raise HTTPException(403, "only the admin can delete built-in datasets")
         st.datasets.delete(ds["id"])
         st.db.audit(u.id, "dataset.delete", {"id": ds["id"]})
         return {"ok": True}
