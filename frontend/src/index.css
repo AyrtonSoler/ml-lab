@@ -735,6 +735,7 @@ table.split-table { max-width: 820px; margin: 4px auto 8px; }
 table.split-table th.hl { color: var(--accent); }
 /* One surface: sections divided by a hairline, figures side by side at equal size, no nested boxes. */
 .eval-section { border-top: 1px solid var(--border); margin-top: 6px; padding-top: 18px; }
+.eval-section.first { border-top: 0; padding-top: 4px; }
 .eval-section > h4, .eval-fig > h4 { margin: 0 0 4px; font-size: 14px; font-weight: 600; color: var(--text); }
 .eval-note { margin: 2px 0 10px; font-size: 13px; line-height: 1.5; color: var(--muted); }
 .eval-figs { display: flex; flex-wrap: wrap; justify-content: center; gap: 28px 40px; }

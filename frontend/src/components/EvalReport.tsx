@@ -36,12 +36,12 @@ export function EvalReport({ report }: { report: Report }) {
   return (
     <div className="eval">
       <dl className="facts">
-        <div><dt>Model</dt><dd>{report.algo_name}</dd></div>
-        <div><dt>Features</dt><dd>{report.features}</dd></div>
+        {report.algo_name && <div><dt>Model</dt><dd>{report.algo_name}</dd></div>}
+        {report.features !== undefined && <div><dt>Features</dt><dd>{report.features}</dd></div>}
         {ORDER.filter((k) => report.rows?.[k]).map((k) => (
           <div key={k}><dt>{SPLIT_NAMES[k]} rows</dt><dd>{report.rows[k]}</dd></div>
         ))}
-        <div><dt>Time</dt><dd>{report.seconds} s</dd></div>
+        {report.seconds !== undefined && <div><dt>Time</dt><dd>{report.seconds} s</dd></div>}
       </dl>
       {report.splits && (
         <section className="eval-section">

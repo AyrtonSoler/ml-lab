@@ -250,7 +250,7 @@ export function ForecastView({ msg }: { msg: ForecastMsg | null }) {
           setHover(i >= 0 && i < n ? i : null)
         }}>
         <rect x={x(hist - msg.window)} y={8} width={x(hist) - x(hist - msg.window)} height={H - 28} fill={col('border')} />
-        <text x={x(hist - msg.window) + 4} y={20} className="axis">ventana ({msg.window})</text>
+        <text x={x(hist - msg.window) + 4} y={20} className="axis">window ({msg.window})</text>
         <line x1={x(hist)} x2={x(hist)} y1={8} y2={H - 20} stroke={col('axis')} strokeDasharray="4 3" />
         <text x={x(hist) + 4} y={20} className="axis">validation →</text>
         {[lo + pad, (lo + hi) / 2, hi - pad].map((v) => (
@@ -263,7 +263,7 @@ export function ForecastView({ msg }: { msg: ForecastMsg | null }) {
         {hover !== null && <line x1={x(hover)} x2={x(hover)} y1={8} y2={H - 20} stroke={col('axis')} />}
       </svg>
       <div className="legend small">
-        <span><i style={{ background: col('axis') }} />historia</span>
+        <span><i style={{ background: col('axis') }} />history</span>
         <span><i style={{ background: col('text') }} />actual</span>
         <span title="Uses the real values in the window and predicts only the next one"><i style={{ background: col('c3') }} />one step ahead</span>
         <span title="Predicts, feeds its own prediction back in and keeps going, so errors add up"><i style={{ background: col('c5') }} />autoregressive (its own predictions)</span>
@@ -330,7 +330,7 @@ export function GeneratePanel({ runId, defaultPrompt }: { runId: string; default
           <b>{temperature.toFixed(2)}</b></label>
         <label className="inline small" title="Only pick among the k most likely characters (0 = all)">top-k
           <input type="number" min={0} max={200} style={{ width: 56 }} value={topK} onChange={(e) => setTopK(Number(e.target.value))} /></label>
-        <label className="inline small">largo
+        <label className="inline small">length
           <input type="number" min={1} max={600} style={{ width: 64 }} value={length} onChange={(e) => setLength(Number(e.target.value))} /></label>
         <button className="small" onClick={go} disabled={busy}>{busy ? 'Generating…' : 'Generate'}</button>
       </div>
