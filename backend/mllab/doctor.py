@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+import time
 
 # package -> walk submodules too (cheap for most; torch is large, so only its top level is imported)
 PACKAGES = {"numpy": False, "pandas": False, "pyarrow": False, "scipy": True, "sklearn": True, "xgboost": True,
@@ -49,18 +50,31 @@ print(json.dumps({"errors": errors}))
 """
 
 BLOCK_HINTS = ("Control de aplicaciones", "Application Control", "blocked", "bloque")
+# Optional native layers that need extra runtimes (Intel TBB, OpenMP): numba falls back to its own workqueue.
+OPTIONAL = {"numba.np.ufunc.tbbpool", "numba.np.ufunc.omppool"}
+
+
+def _check(pkg: str, walk: bool) -> dict:
+    try:
+        out = subprocess.run([sys.executable, "-c", CHILD, pkg, "1" if walk else "0"],  # noqa: S603
+                             capture_output=True, text=True, timeout=600)
+        res = json.loads(out.stdout.strip().splitlines()[-1]) if out.stdout.strip() else \
+            {"errors": [[pkg, f"exit {out.returncode}: {out.stderr.strip()[-300:]}"]]}
+    except (subprocess.TimeoutExpired, json.JSONDecodeError) as e:
+        res = {"errors": [[pkg, str(e)]]}
+    res["errors"] = [e for e in res["errors"] if e[0] not in OPTIONAL]
+    return res
 
 
 def run() -> int:
     bad = 0
     for pkg, walk in PACKAGES.items():
-        try:
-            out = subprocess.run([sys.executable, "-c", CHILD, pkg, "1" if walk else "0"],  # noqa: S603
-                                 capture_output=True, text=True, timeout=600)
-            res = json.loads(out.stdout.strip().splitlines()[-1]) if out.stdout.strip() else \
-                {"errors": [[pkg, f"exit {out.returncode}: {out.stderr.strip()[-300:]}"]]}
-        except (subprocess.TimeoutExpired, json.JSONDecodeError) as e:
-            res = {"errors": [[pkg, str(e)]]}
+        res = _check(pkg, walk)
+        if res["errors"]:
+            # Smart App Control may block the first load of a file it has not seen yet while it looks up its
+            # reputation, then allow it: retry once before reporting.
+            time.sleep(3)
+            res = _check(pkg, walk)
         if not res["errors"]:
             print(f"ok       {pkg}")
             continue
