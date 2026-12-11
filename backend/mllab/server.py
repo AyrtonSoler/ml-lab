@@ -2,8 +2,11 @@
 
 
 import asyncio
+import base64
 import contextlib
 import json
+import math
+import threading
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -13,7 +16,7 @@ from urllib.parse import urlsplit
 import numpy as np
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, ValidationError, field_validator
 
 from . import devices, jobs
 from .auth import CSRF_HEADER, SESSION_COOKIE, Accounts, LoginThrottle, Session, User, csrf_ok
@@ -57,12 +60,32 @@ class JobIn(BaseModel):
     device: str | None = Field(None, max_length=16)
 
 
-LIVE_PARAMS = {"lr", "inspect"}
+LIVE_PARAMS = {"lr", "inspect", "sigma"}
 
 
 class ControlIn(BaseModel):
     cmd: Literal["pause", "resume", "stop", "set"]
     params: dict[str, float] = {}
+
+
+class ExplainIn(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    pixels: str = Field(max_length=4_000_000)  # base64 uint8 (H, W, C) in the model's input size
+    target: int | None = Field(None, ge=0)
+
+
+class DecodeIn(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    points: list[list[float]] = Field(min_length=1, max_length=256)
+
+    @field_validator("points")
+    @classmethod
+    def _finite(cls, v):
+        if any(len(p) > 64 or not all(math.isfinite(x) and abs(x) < 1e3 for x in p) for p in v):
+            raise ValueError("puntos inválidos")
+        return v
 
 
 class GenerateIn(BaseModel):
@@ -291,8 +314,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     return {"xy": str(path), "classes": n_cls}
 
         lease = False
-        if body.kind in ("nn", "nn_search", "seq"):
-            extra = (_seq_prepare if body.kind == "seq" else _nn_prepare)(cfg, ds, u, device)
+        if body.kind in ("nn", "nn_search", "seq", "vae"):
+            prep = {"seq": _seq_prepare, "vae": _vae_prepare}.get(body.kind, _nn_prepare)
+            extra = prep(cfg, ds, u, device)
             lease = extra.pop("lease", False)
             base_inputs = build_inputs
 
@@ -379,6 +403,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 return {"lease": True, "wait_vram_mib": need}
         return {}
 
+    def _vae_prepare(cfg, ds: dict, u: User, device: str) -> dict:
+        from .jobs import vae
+
+        if ds["kind"] != "image":
+            raise HTTPException(422, "el autoencoder necesita un dataset de imágenes")
+        h, w, c = ds["meta"]["shape"]
+        if device != "cuda":
+            return {}
+        return _lease_decision(vae.vram_mib(cfg, h * w * c, int(ds["rows"]) * h * w * c), cfg.gpu_priority, u)
+
     # ------------------------------------------------------------------ sequences
     def _seq_shape(ds: dict, cfg) -> dict:
         """Mode, input/output sizes and data size for a sequence job, from the dataset's metadata (no loading)."""
@@ -453,32 +487,85 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "free_vram_mib": fv[0] if fv else None, "total_vram_mib": fv[1] if fv else None,
                 "lease_available": st.lease.enabled and u.is_admin}
 
-    _gen_cache: dict[str, tuple] = {}
+    _models: dict[tuple[str, str], tuple] = {}
+    _infer_lock = threading.Lock()
+
+    def _cached_model(run_id: str, u: User, kinds: tuple[str, ...], loader, what: str):
+        """(model, meta) of a finished run, loaded once on the CPU and kept in a small LRU (reloaded when the
+        weights change). Inference endpoints serialize on one lock: they are short and backward() on a shared
+        model is not thread-safe."""
+        import torch
+
+        run = _owned_run(run_id, u)
+        if run["kind"] not in kinds:
+            raise HTTPException(422, f"este run no sirve para {what}")
+        folder = settings.runs_dir / run_id
+        weights = folder / "best.pt" if (folder / "best.pt").exists() else folder / "last.pt"
+        mtime = weights.stat().st_mtime if weights.exists() else 0
+        key = (what, run_id)
+        if key not in _models or _models[key][2] != mtime:
+            torch.set_num_threads(min(torch.get_num_threads(), 2))
+            try:
+                model, meta = loader(folder)
+            except (FileNotFoundError, KeyError):
+                raise HTTPException(409, "el modelo aún no tiene pesos guardados") from None
+            except ValueError as e:
+                raise HTTPException(422, str(e)) from None
+            if len(_models) >= 4:
+                _models.pop(next(iter(_models)))
+            _models[key] = (model, meta, mtime)
+        return _models[key][:2]
 
     @app.post("/api/runs/{run_id}/generate")
     def run_generate(run_id: str, body: GenerateIn, u: UserDep) -> dict:
         """Interactive text generation from a finished language model (CPU, in this process)."""
         from .nn import seq as S
 
-        run = _owned_run(run_id, u)
-        if run["kind"] != "seq":
-            raise HTTPException(422, "no es un modelo de secuencias")
-        folder = settings.runs_dir / run_id
-        weights = folder / "best.pt" if (folder / "best.pt").exists() else folder / "last.pt"
-        mtime = weights.stat().st_mtime if weights.exists() else 0
-        if run_id not in _gen_cache or _gen_cache[run_id][2] != mtime:
-            try:
-                model, meta = S.load_for_inference(folder)
-            except (FileNotFoundError, KeyError):
-                raise HTTPException(409, "el modelo aún no tiene pesos guardados") from None
+        def loader(folder: Path):
+            model, meta = S.load_for_inference(folder)
             if meta["mode"] != "text":
-                raise HTTPException(422, "solo los modelos de texto generan texto")
-            if len(_gen_cache) >= 3:
-                _gen_cache.pop(next(iter(_gen_cache)))
-            _gen_cache[run_id] = (model, meta, mtime)
-        model, meta, _ = _gen_cache[run_id]
-        return S.generate(model, meta["vocab"], meta["block"], body.prompt, body.length, body.temperature, body.top_k,
-                          details=True)
+                raise ValueError("solo los modelos de texto generan texto")
+            return model, meta
+
+        model, meta = _cached_model(run_id, u, ("seq",), loader, "generar texto")
+        with _infer_lock:
+            return S.generate(model, meta["vocab"], meta["block"], body.prompt, body.length, body.temperature,
+                              body.top_k, details=True)
+
+    @app.post("/api/runs/{run_id}/explain")
+    def run_explain(run_id: str, body: ExplainIn, u: UserDep) -> dict:
+        """Probabilities, saliency, Grad-CAM and layer activations of an image classifier for one image."""
+        from .nn import explain as X
+
+        model, meta = _cached_model(run_id, u, ("nn",), X.load, "explicar imágenes")
+        c, h, w = meta["input_shape"]
+        try:
+            raw = np.frombuffer(base64.b64decode(body.pixels, validate=True), dtype=np.uint8)
+        except ValueError:
+            raise HTTPException(422, "pixels: base64 inválido") from None
+        if raw.size != h * w * c:
+            raise HTTPException(422, f"la imagen debe ser de {h}×{w}×{c}")
+        if body.target is not None and not 0 <= body.target < meta["n_out"]:
+            raise HTTPException(422, "clase fuera de rango")
+        with _infer_lock:
+            return X.explain(model, meta, raw.reshape(h, w, c), body.target)
+
+    @app.post("/api/runs/{run_id}/decode")
+    def run_decode(run_id: str, body: DecodeIn, u: UserDep) -> dict:
+        """Image decoded from a point of an autoencoder's latent space (missing dimensions are 0)."""
+        import torch
+
+        from .jobs import vae
+
+        model, meta = _cached_model(run_id, u, ("vae",), vae.load_decoder, "decodificar")
+        z = torch.zeros(len(body.points), meta["latent"])
+        for i, p in enumerate(body.points):
+            z[i, : min(len(p), meta["latent"])] = torch.tensor(p[: meta["latent"]])
+        with _infer_lock, torch.no_grad():
+            out = model["dec"](z)
+        c, h, w = meta["shape"]
+        return {"shape": [h, w, c],
+                "images": [base64.b64encode(vae.to_image(o, meta["shape"]).tobytes()).decode() for o in out]}
 
     @app.get("/api/nn/schema")
     def nn_schema(_u: UserDep) -> dict:
