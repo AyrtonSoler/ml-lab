@@ -11,7 +11,7 @@ import { ChartPair, type Series } from '../components/LiveChart'
 import { RunActions } from '../components/RunActions'
 import { SchemaForm, schemaDefaults } from '../components/SchemaForm'
 import {
-  AttentionView, EmbeddingView, ForecastView, GeneratePanel, HiddenView,
+  AttentionView, EmbeddingView, ForecastView, GeneratePanel, WritingSample, HiddenView,
   type AttentionMsg, type EmbeddingMsg, type ForecastMsg, type GenerateMsg, type HiddenMsg,
 } from '../components/SeqViews'
 import { describeError } from './Nets'
@@ -85,6 +85,8 @@ export function Seq({ user }: { user: User }) {
   const [notice, setNotice] = useState<string | null>(null)
   const [logs, setLogs] = useState<string[]>([])
   const [live, setLive] = useState<Live>(NO_LIVE)
+  const [samples, setSamples] = useState<GenerateMsg[]>([])  // writing samples seen while watching, oldest first
+  const [sampleAt, setSampleAt] = useState<number | null>(null)
   const [report, setReport] = useState<Record<string, any> | null>(null)
   const [liveLr, setLiveLr] = useState<number | null>(null)
   const cols = useRef<Cols>({ step: [] })
@@ -190,6 +192,7 @@ export function Seq({ user }: { user: User }) {
       setVersion((v) => v + 1)
     } else if (m.type === 'channel' && CHANNELS.includes(m.channel)) {
       setLive((v) => ({ ...v, [m.channel]: m.data }))
+      if (m.channel === 'generate') setSamples((l) => [...l.slice(-7), m.data as GenerateMsg])
     } else if (m.type === 'log') {
       setLogs((l) => [...l.slice(-30), m.text])
     }
@@ -200,7 +203,7 @@ export function Seq({ user }: { user: User }) {
   async function select(runId: string) {
     if (selected) socket.unsubscribe(selected)
     cols.current = { step: [] }
-    setSeries([]); setVersion((v) => v + 1); setLive(NO_LIVE); setReport(null); setLogs([]); setError(null); setNotice(null)
+    setSeries([]); setVersion((v) => v + 1); setLive(NO_LIVE); setSamples([]); setSampleAt(null); setReport(null); setLogs([]); setError(null); setNotice(null)
     setLiveLr(null); setTab('run'); setRunView(null)
     setSelected(runId)
     selectedRef.current = runId
@@ -439,15 +442,32 @@ export function Seq({ user }: { user: User }) {
                       series={seqSeries} data={cols.current} version={version} xLabel="step" />
                     : <div className="card muted small">{ACTIVE.has(run.status) ? 'Waiting for the first epoch…' : 'No metrics were recorded for this run.'}</div>}
                   {logs.length > 0 && ACTIVE.has(run.status) && <p className="muted small log-line">{logs[logs.length - 1]}</p>}
-                  {runMode === 'text' && (live.generate || ACTIVE.has(run.status)) && (
-                    <div className="card"><h3 className="card-title">What it writes now {live.generate && <span className="muted">at step {live.generate.step}</span>}</h3>
-                      <p className="card-sub">The grey part is the prompt. The rest is the model writing one character at a time.</p>
-                      {live.generate ? <pre className="textview short"><span className="muted">{live.generate.prompt}</span>{live.generate.text}</pre>
-                        : <p className="muted small">Waiting…</p>}
-                    </div>
-                  )}
+                  {runMode === 'text' && (live.generate || ACTIVE.has(run.status)) && (() => {
+                    const shown = (sampleAt !== null && samples[sampleAt]) || live.generate
+                    return (
+                      <div className="card">
+                        <h3 className="card-title">Writing sample {shown && <span className="muted">at step {shown.step}</span>}</h3>
+                        <p className="card-sub">Every few seconds the lab gives the model the opening of a text it never trained on and lets it
+                          continue alone, one character at a time. Early on it writes noise. As it learns, the writing starts to look
+                          like the real data.</p>
+                        {samples.length > 1 && (
+                          <div className="chips" aria-label="Earlier samples">
+                            {samples.map((g, i) => (
+                              <button key={i} className={(sampleAt ?? samples.length - 1) === i ? 'chip on' : 'chip'}
+                                onClick={() => setSampleAt(i === samples.length - 1 ? null : i)}>
+                                {i === samples.length - 1 ? 'Latest' : `Step ${g.step}`}</button>
+                            ))}
+                          </div>
+                        )}
+                        {shown ? <WritingSample prompt={shown.prompt} text={shown.text} /> : <p className="muted">The first sample arrives a few seconds after training starts.</p>}
+                      </div>
+                    )
+                  })()}
                   {runMode === 'forecast' && (
-                    <div className="card"><h3 className="card-title">Forecast on validation data</h3><ForecastView msg={live.forecast} /></div>
+                    <div className="card"><h3 className="card-title">Forecast on data it never trained on</h3>
+                      <p className="card-sub">The model reads the shaded stretch and predicts what comes next. The green line uses the real
+                        values each time. The dashed pink line keeps going on its own guesses, so its mistakes add up the further it goes.</p>
+                      <ForecastView msg={live.forecast} /></div>
                   )}
                 </>
               )}
@@ -456,14 +476,20 @@ export function Seq({ user }: { user: User }) {
                 <>
                   {runArch === 'transformer' ? (
                     <div className="card"><h3 className="card-title">Attention</h3>
+                      <p className="card-sub">Each head decides which earlier positions to look at when it reads a new one. In a map, a
+                        row is the position being read and its bright cells are where it looks.
+                        {runMode !== 'rows' ? ' The dark triangle is empty because no position may look ahead.' : ''}</p>
                       <AttentionView msg={live.attention} /></div>
                   ) : runArch && (
                     <div className="card"><h3 className="card-title">The network's memory as it reads</h3>
+                      <p className="card-sub">Each row is one neuron of its memory{live.hidden ? ` (the ${live.hidden.units.length} that change most, out of ${live.hidden.hidden_size})` : ''} and
+                        each column one step of the input. Neurons that light up at the same places are tracking the same thing.</p>
                       <HiddenView msg={live.hidden} /></div>
                   )}
                   {runMode === 'text' && live.embedding && (
                     <div className="card"><h3 className="card-title">Character map</h3>
-                      <p className="card-sub">The embedding in two dimensions. Characters with similar roles end up close together.</p>
+                      <p className="card-sub">The model turns each character into a list of numbers. Squeezed onto a flat map, characters it
+                        treats alike end up close together, often without anyone telling it which ones are digits or letters.</p>
                       <EmbeddingView msg={live.embedding} /></div>
                   )}
                 </>
@@ -475,7 +501,8 @@ export function Seq({ user }: { user: User }) {
                     : <div className="card muted small">{ACTIVE.has(run.status) ? 'Results appear when training finishes.' : 'This run has no evaluation.'}</div>}
                   {runMode === 'text' && (run.status === 'done' || run.status === 'stopped') && (
                     <div className="card"><h3 className="card-title">Try the model</h3>
-                      <GeneratePanel runId={run.id} defaultPrompt={live.generate?.prompt ?? ''} />
+                      <p className="card-sub">Give it the start of a text and it writes the rest.</p>
+                      <GeneratePanel key={run.id} runId={run.id} defaultPrompt={live.generate?.prompt ?? report?.sample?.prompt ?? ''} />
                     </div>
                   )}
                 </>
@@ -518,10 +545,12 @@ function SeqReport({ report }: { report: Record<string, any> }) {
             <p className="eval-note">The first row is the score of a model that only knows how common each character is. If
               validation sits far above training, the model memorized the text instead of learning it.</p>
           </section>
-          <section className="eval-section">
-            <h4>What it wrote at the end</h4>
-            <pre className="textview short"><span className="muted">{report.sample?.prompt}</span>{report.sample?.text}</pre>
-          </section>
+          {report.sample && (
+            <section className="eval-section">
+              <h4>A writing sample with the best weights</h4>
+              <WritingSample prompt={report.sample.prompt} text={report.sample.text} />
+            </section>
+          )}
         </div>
       </div>
     )
