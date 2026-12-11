@@ -17,7 +17,7 @@ from .auth import User
 
 CONN_QUEUE_MAX = 256
 ALLOWED_CHANNELS = {"dataset", "boundary", "weights", "activations", "points", "clusters", "tree", "overlay",
-                    "embedding"}
+                    "embedding", "layers", "inspect", "filters", "probe", "samples", "trials"}
 STICKY_MAX = 400  # cached frames across all runs (dict keeps insertion order: oldest evicted first)
 
 

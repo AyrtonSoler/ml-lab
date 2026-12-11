@@ -31,7 +31,7 @@ def job_entry(run_id: str, kind: str, config: dict, device: str, run_dir: str, i
     from . import jobs
     from .telemetry import StopJob, Telemetry
 
-    tel = Telemetry(run_id, out_q, cmd_q)
+    tel = Telemetry(run_id, out_q, cmd_q, Path(run_dir) / "metrics.jsonl")
     try:
         cfg = jobs.validate(kind, config)
         tel.status("starting", device=device)

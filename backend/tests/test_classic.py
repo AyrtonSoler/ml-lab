@@ -1,10 +1,12 @@
 """Every classic algorithm runs end to end (in-process, no pacing) and produces a sensible evaluation."""
 
 import json
+import multiprocessing as mp
 import queue
 import subprocess
 import sys
 import time
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -56,16 +58,39 @@ def folders(tmp_path_factory) -> dict[str, tuple[Path, dict]]:
     return out
 
 
-def _run(folders, ds: str, algo: str, params: dict | None = None, **cfg):
-    folder, meta = folders[ds]
+# On macOS, XGBoost/LightGBM and PyTorch ship OpenMP runtimes that deadlock or crash in one process. Production runs
+# each job in its own process; tests do the same for those algorithms (pytest itself loads torch elsewhere).
+ISOLATED = {"xgboost", "lightgbm"}
+
+
+class Recorded:
+    def __init__(self, msgs: list[dict]):
+        self._msgs = msgs
+
+    def messages(self, channel: str | None = None) -> list[dict]:
+        return [m for m in self._msgs if channel is None or m.get("channel") == channel]
+
+
+def _run_inline(folder: Path, meta: dict, ds: str, algo: str, params: dict, cfg: dict):
     kind = "image" if (folder / "images.npy").exists() else "tabular"
-    c = classic.Config(algo=algo, params=params or {}, dataset=ds, delay_ms=0, **cfg)
+    c = classic.Config(algo=algo, params=params, dataset=ds, delay_ms=0, **cfg)
     tel = Tel()
     run_dir = folder.parent / f"run-{ds}-{algo}"
     run_dir.mkdir(exist_ok=True)
     summary = classic.run(c, "cpu", tel, run_dir, {"dataset_dir": str(folder), "dataset_kind": kind, "meta": meta})
     report = json.loads((run_dir / "eval.json").read_text())
-    return summary, report, tel
+    return summary, report, tel.messages()
+
+
+def _run(folders, ds: str, algo: str, params: dict | None = None, **cfg):
+    folder, meta = folders[ds]
+    args = (folder, meta, ds, algo, params or {}, cfg)
+    if algo in ISOLATED:
+        with ProcessPoolExecutor(1, mp_context=mp.get_context("spawn")) as ex:
+            summary, report, msgs = ex.submit(_run_inline, *args).result(timeout=300)
+    else:
+        summary, report, msgs = _run_inline(*args)
+    return summary, report, Recorded(msgs)
 
 
 SUPERVISED_FAST = {

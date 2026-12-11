@@ -8,8 +8,11 @@
 
 from __future__ import annotations
 
+import json
 import queue
 import time
+from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 FLUSH_SECONDS = 0.1
@@ -20,8 +23,11 @@ class StopJob(Exception):
 
 
 class Telemetry:
-    def __init__(self, run_id: str, out_q, cmd_q):
+    def __init__(self, run_id: str, out_q, cmd_q, metrics_path: Path | None = None):
         self.run_id = run_id
+        # Every metric point is also appended here (JSON lines), so runs can be reopened and compared later.
+        self._metrics_file = metrics_path.open("a", encoding="utf-8") if metrics_path else None
+        self.on_pause: Callable[[], None] | None = None  # e.g. save a checkpoint before blocking
         self._out = out_q
         self._cmd = cmd_q
         self._buf: list[dict[str, Any]] = []
@@ -49,12 +55,15 @@ class Telemetry:
         self._put({"type": "log", "text": text})
 
     def metric(self, step: int, **values: float) -> None:
-        self._buf.append({"step": step, **{k: float(v) for k, v in values.items()}})
+        self._buf.append({"step": step, **{k: round(float(v), 7) for k, v in values.items()}})
         if time.monotonic() - self._last_flush >= FLUSH_SECONDS:
             self.flush()
 
     def flush(self) -> None:
         if self._buf:
+            if self._metrics_file:
+                self._metrics_file.write("".join(json.dumps(p) + "\n" for p in self._buf))
+                self._metrics_file.flush()
             self._put({"type": "metrics", "points": self._buf})
             self._buf = []
         self._last_flush = time.monotonic()
@@ -93,6 +102,8 @@ class Telemetry:
             except queue.Empty:
                 break
         if self.paused and not self.stop_requested:
+            if self.on_pause:
+                self.on_pause()
             self.status("paused")
             while self.paused and not self.stop_requested:
                 try:

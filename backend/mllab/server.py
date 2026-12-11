@@ -21,10 +21,13 @@ from .availability import Availability
 from .config import Settings, get_settings
 from .datasets import DatasetStore, IngestError, Limits
 from .datasets.builtin import CATALOG as BUILTINS
-from .datasets.prepare import Recipe
+from .datasets.prepare import Recipe, prepare_tabular
 from .datasets.synthetic import DrawnSpec, SyntheticSpec, from_drawn, generate
 from .db import Database
+from .gpu_lease import GpuLease
 from .hub import Conn, Hub
+from .nn.estimate import vram_mib
+from .nn.graph import Graph, GraphError, infer
 from .runner import JobManager
 
 WATCH_SECONDS = 2.0
@@ -54,9 +57,22 @@ class JobIn(BaseModel):
     device: str | None = Field(None, max_length=16)
 
 
+LIVE_PARAMS = {"lr", "inspect"}
+
+
 class ControlIn(BaseModel):
     cmd: Literal["pause", "resume", "stop", "set"]
     params: dict[str, float] = {}
+
+
+class InferIn(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    graph: dict
+    dataset: str = Field(pattern=r"^[a-zA-Z0-9_-]+$", max_length=64)
+    recipe: dict = {}
+    batch_size: int = Field(64, ge=1, le=4096)
+    optimizer: str = "adam"
 
 
 class SyntheticIn(BaseModel):
@@ -87,6 +103,8 @@ class State:
     manager: JobManager
     system_paused: dict[str, str]  # run_id -> reason, jobs paused by the watcher (not by a user)
     datasets: DatasetStore
+    lease: GpuLease
+    shapes: dict  # (dataset, recipe) -> (input_shape, n_out, task, dataset_bytes): cache for the network editor
 
 
 # ---------------------------------------------------------------------- app
@@ -112,12 +130,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             Limits(max_columns=settings.max_columns, image_max_side=settings.image_max_side,
                    zip_max_files=settings.zip_max_files, zip_max_uncompressed=settings.zip_max_uncompressed_mb * 2**20),
             settings.storage_mb_user * 2**20)
+        st.lease = GpuLease(settings.supervisor_dir or (settings.supervisor_status.parent
+                                                        if settings.supervisor_status else None))
+        st.shapes = {}
         watcher = asyncio.create_task(_watch_availability(st))
         try:
             yield
         finally:
             watcher.cancel()
             st.manager.shutdown()
+            st.lease.release_all()
 
     app = FastAPI(title="ML Lab", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.st = st
@@ -257,9 +279,139 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     np.savez(path, x=x2, y=y2)
                     return {"xy": str(path), "classes": n_cls}
 
+        lease = False
+        if body.kind == "nn":
+            extra = _nn_prepare(cfg, ds, u, device)
+            lease = extra.pop("lease", False)
+            base_inputs = build_inputs
+
+            def build_inputs(run_dir: Path) -> dict:
+                return {**(base_inputs(run_dir) if base_inputs else {}), **extra}
+
         run_id = st.manager.start(u.id, u.is_admin, body.kind, cfg.model_dump(), device, build_inputs)
-        st.db.audit(u.id, "job.start", {"run": run_id, "kind": body.kind, "device": device})
-        return {"run": run_id, "device": device}
+        if lease:
+            st.lease.acquire(run_id)
+        st.db.audit(u.id, "job.start", {"run": run_id, "kind": body.kind, "device": device, "gpu_lease": lease})
+        return {"run": run_id, "device": device, "gpu_lease": lease}
+
+    # ------------------------------------------------------------------ networks
+    def _nn_shape(ds: dict, recipe: Recipe) -> tuple[tuple[int, ...], int, str, int]:
+        key = (ds["id"], recipe.model_dump_json())
+        if key in st.shapes:
+            return st.shapes[key]
+        if ds["kind"] == "image":
+            h, w, c = ds["meta"]["shape"]
+            n_out = len(ds["meta"].get("classes") or [])
+            res = ((c, h, w), n_out, "classification", int(ds["rows"]) * h * w * c)
+        else:
+            r = recipe if recipe.target else recipe.model_copy(update={"target": ds["meta"].get("target")})
+            if not r.target:
+                raise HTTPException(422, "elige una columna objetivo")
+            try:
+                p = prepare_tabular(st.datasets.frame(ds), r)
+            except ValueError as e:
+                raise HTTPException(422, str(e)) from None
+            n_feat = p.X["train"].shape[1]
+            n_out = len(p.classes or []) if p.task == "classification" else 1
+            res = ((n_feat,), n_out, p.task, int(sum(len(v) for v in p.X.values())) * n_feat * 4)
+        if len(st.shapes) > 64:
+            st.shapes.clear()
+        st.shapes[key] = res
+        return res
+
+    def _free_vram() -> tuple[int, int] | None:
+        gpus = devices._nvidia_smi()
+        if not gpus:
+            return None
+        return gpus[0]["memory_total_mib"] - gpus[0]["memory_used_mib"], gpus[0]["memory_total_mib"]
+
+    def _nn_prepare(cfg, ds: dict, u: User, device: str) -> dict:
+        """Shape check, VRAM estimate and GPU lease decision, continuation weights."""
+        shape, n_out, _task, ds_bytes = _nn_shape(ds, cfg.recipe)
+        try:
+            info = infer(cfg.graph, shape, n_out)
+        except GraphError as e:
+            raise HTTPException(422, {"message": str(e), "path": e.path}) from None
+        out: dict = {}
+        if cfg.init_from:
+            src = st.db.get_run(cfg.init_from)
+            folder = settings.runs_dir / cfg.init_from
+            if src is None or src["kind"] != "nn" or not (u.is_admin or src["owner_id"] == u.id):
+                raise HTTPException(404, "run de origen no encontrado")
+            ckpt = next((folder / f for f in ("best.pt", "last.pt") if (folder / f).is_file()), None)
+            model = folder / "model.json"
+            if ckpt is None or not model.is_file():
+                raise HTTPException(422, "ese run no tiene pesos guardados")
+            m = json.loads(model.read_text(encoding="utf-8"))
+            if m["graph"] != cfg.graph.model_dump() or m["input_shape"] != list(shape) or m["n_out"] != n_out:
+                raise HTTPException(422, "la arquitectura o los datos no coinciden con los del run de origen")
+            out["init_from"] = str(ckpt)
+        if device == "cuda":
+            need = vram_mib(info, cfg.train.batch_size, cfg.train.optimizer, ds_bytes)
+            fv = _free_vram()
+            if fv:
+                free, total = fv
+                if need > total - 300:
+                    raise HTTPException(422, f"la red necesita ~{need} MiB de VRAM y la GPU tiene {total} MiB: "
+                                             "reduce el lote o el tamaño del modelo")
+                if cfg.gpu_priority or need > free - 256:
+                    if not u.is_admin:
+                        raise HTTPException(423, {"reason": "vram", "message": "No hay memoria de GPU libre "
+                                                  f"suficiente ahora (necesita ~{need} MiB, libres {free} MiB)"})
+                    if st.lease.enabled:
+                        out["lease"] = True
+                        out["wait_vram_mib"] = need
+        return out
+
+    @app.post("/api/nn/infer")
+    def nn_infer(body: InferIn, u: UserDep) -> dict:
+        ds = st.datasets.get(u, body.dataset)
+        if ds is None:
+            raise HTTPException(404, "dataset not found")
+        try:
+            graph = Graph.model_validate(body.graph)
+            recipe = Recipe.model_validate(body.recipe)
+        except ValidationError as e:
+            raise HTTPException(422, e.errors(include_url=False, include_context=False)) from None
+        shape, n_out, task, ds_bytes = _nn_shape(ds, recipe)
+        try:
+            info = infer(graph, shape, n_out)
+        except GraphError as e:
+            return {"ok": False, "error": e.message, "path": e.path, "input": list(shape), "task": task}
+        fv = _free_vram()
+        return {"ok": True, **info, "task": task,
+                "vram_mib": vram_mib(info, body.batch_size, body.optimizer, ds_bytes),
+                "free_vram_mib": fv[0] if fv else None, "total_vram_mib": fv[1] if fv else None,
+                "lease_available": st.lease.enabled and u.is_admin}
+
+    @app.get("/api/runs/{run_id}/metrics")
+    def run_metrics(run_id: str, u: UserDep) -> dict:
+        """Metric history as columns (downsampled to at most ~3000 points per series)."""
+        _owned_run(run_id, u)
+        f = settings.runs_dir / run_id / "metrics.jsonl"
+        if not f.is_file():
+            return {"columns": {}}
+        rows = [json.loads(line) for line in f.read_text(encoding="utf-8").splitlines() if line.strip()]
+        keys = sorted({k for r in rows for k in r})
+        cols = {k: [r.get(k) for r in rows] for k in keys}
+        # keep every epoch-level point (sparse keys), thin the dense ones
+        if len(rows) > 3000:
+            stride = len(rows) // 3000 + 1
+            keep = [i for i, r in enumerate(rows) if i % stride == 0 or any(k.startswith("val_") for k in r)]
+            cols = {k: [v[i] for i in keep] for k, v in cols.items()}
+        return {"columns": cols}
+
+    @app.get("/api/runs/{run_id}/checkpoint")
+    def run_checkpoint(run_id: str, u: UserDep, which: Literal["best", "last", "model"] = "best"):
+        _owned_run(run_id, u)
+        folder = settings.runs_dir / run_id
+        name = "model.json" if which == "model" else f"{which}.pt"
+        f = folder / name
+        if not f.is_file() and which == "best":
+            f = folder / "last.pt"
+        if not f.is_file():
+            raise HTTPException(404, "sin checkpoint")
+        return FileResponse(f, filename=f"mllab-{run_id[:6]}-{f.name}", media_type="application/octet-stream")
 
     @app.get("/api/runs")
     def list_runs(u: UserDep) -> list[dict]:
@@ -282,7 +434,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         _owned_run(run_id, u)
         folder = settings.runs_dir / run_id
         out: dict = {}
-        for name in ("eval", "visuals"):
+        for name in ("eval", "visuals", "model"):
             f = folder / f"{name}.json"
             out[name] = json.loads(f.read_text(encoding="utf-8")) if f.is_file() else None
         return out
@@ -299,8 +451,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if body.cmd == "resume" and run_id in st.system_paused and not u.is_admin:
             raise HTTPException(423, {"reason": st.system_paused[run_id],
                                       "message": "El laboratorio no está disponible en este momento"})
-        if body.cmd == "set" and set(body.params) - {"lr"}:
-            raise HTTPException(422, "only 'lr' can be changed live")
+        if body.cmd == "set" and set(body.params) - LIVE_PARAMS:
+            raise HTTPException(422, f"only {sorted(LIVE_PARAMS)} can be changed live")
         ok = st.manager.command(run_id, {"cmd": body.cmd, "params": body.params})
         if not ok:
             raise HTTPException(409, "run is not active")
@@ -547,6 +699,7 @@ async def _watch_availability(st: State) -> None:
                 elif not must_pause and h.run_id in st.system_paused:
                     if st.manager.command(h.run_id, {"cmd": "resume"}):
                         del st.system_paused[h.run_id]
+            st.lease.heartbeat({h.run_id for h in st.manager.active()})
             now = {"type": "availability", "guest_allowed": guest.allowed, "message": guest.message,
                    "gpu_allowed": gpu.allowed}
             if now != last:
