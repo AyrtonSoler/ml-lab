@@ -1,0 +1,102 @@
+import { useEffect, useRef } from 'react'
+import { rgb, weightColor } from './palette'
+
+export interface LayerStats {
+  shape: [number, number] // [out, in]
+  min: number
+  max: number
+  hist: number[]
+  w_norm: number
+  grad_norm: number
+  weights: number[][] | null
+}
+export interface Weights { step: number; layers: LayerStats[] }
+export interface Activations { step: number; layers: { mean_abs: number[]; dead_frac: number }[] }
+
+const W = 560
+const H = 360
+const MAX_DRAWN = 24 // neurons drawn per layer
+
+// The network as a graph: line color/opacity = weight sign/magnitude, neuron glow = mean |activation|.
+export function NetworkView({ weights, activations }: { weights: Weights | null; activations: Activations | null }) {
+  const canvas = useRef<HTMLCanvasElement>(null)
+
+  useEffect(() => {
+    const ctx = canvas.current!.getContext('2d')!
+    ctx.clearRect(0, 0, W, H)
+    if (!weights) return
+    const sizes = [weights.layers[0].shape[1], ...weights.layers.map((l) => l.shape[0])]
+    const xs = sizes.map((_, i) => 40 + (i * (W - 80)) / (sizes.length - 1))
+    const pos = sizes.map((n, li) => {
+      const shown = Math.min(n, MAX_DRAWN)
+      return Array.from({ length: shown }, (_, j) => [xs[li], H / 2 + (j - (shown - 1) / 2) * Math.min(26, (H - 40) / shown)])
+    })
+
+    weights.layers.forEach((l, li) => {
+      if (!l.weights) return
+      const maxAbs = Math.max(Math.abs(l.min), Math.abs(l.max))
+      pos[li + 1].forEach(([x2, y2], o) => {
+        pos[li].forEach(([x1, y1], i) => {
+          ctx.strokeStyle = weightColor(l.weights![o][i], maxAbs)
+          ctx.lineWidth = 0.4 + 2.2 * Math.min(1, Math.abs(l.weights![o][i]) / (maxAbs || 1))
+          ctx.beginPath()
+          ctx.moveTo(x1, y1)
+          ctx.lineTo(x2, y2)
+          ctx.stroke()
+        })
+      })
+    })
+
+    pos.forEach((layer, li) => {
+      const act = li > 0 && li < pos.length - 1 ? activations?.layers[li - 1]?.mean_abs : undefined
+      const maxA = act ? Math.max(...act, 1e-6) : 1
+      layer.forEach(([x, y], j) => {
+        const a = act ? act[j] / maxA : 0
+        ctx.beginPath()
+        ctx.arc(x, y, 7, 0, Math.PI * 2)
+        ctx.fillStyle = act ? rgb([52, 211, 153], 0.15 + 0.85 * a) : '#1f2937'
+        ctx.fill()
+        ctx.strokeStyle = act && act[j] < 1e-6 ? '#ef4444' : '#e5e7eb'
+        ctx.lineWidth = 1.2
+        ctx.stroke()
+      })
+      if (sizes[li] > MAX_DRAWN) {
+        ctx.fillStyle = '#9ca3af'
+        ctx.font = '11px system-ui'
+        ctx.fillText(`+${sizes[li] - MAX_DRAWN}`, xs[li] - 10, H - 6)
+      }
+    })
+  }, [weights, activations])
+
+  const dead = activations?.layers.map((l) => Math.round(l.dead_frac * 100))
+  return (
+    <figure className="panel-figure">
+      <canvas ref={canvas} width={W} height={H} className="wide" />
+      <figcaption>
+        Red: azul = peso positivo, naranja = negativo; brillo verde = activación media
+        {dead && dead.some((d) => d > 0) ? ` · neuronas muertas por capa: ${dead.join('% / ')}%` : ''}
+      </figcaption>
+    </figure>
+  )
+}
+
+export function WeightHistograms({ weights }: { weights: Weights | null }) {
+  if (!weights) return null
+  return (
+    <div className="hists">
+      {weights.layers.map((l, i) => {
+        const max = Math.max(...l.hist, 1)
+        return (
+          <div key={i} className="hist">
+            <div className="hist-bars">
+              {l.hist.map((h, j) => <span key={j} style={{ height: `${(100 * h) / max}%` }} />)}
+            </div>
+            <small>
+              capa {i + 1} · {l.shape[1]}→{l.shape[0]} · |W| {l.w_norm.toFixed(2)} · |∇| {l.grad_norm.toExponential(1)}
+            </small>
+          </div>
+        )
+      })}
+    </div>
+  )
+}

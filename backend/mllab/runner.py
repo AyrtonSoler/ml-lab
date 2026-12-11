@@ -1,0 +1,160 @@
+"""Server-side job management: one OS process per run (spawn), bounded queues both ways.
+
+Process isolation keeps the API responsive, lets a crashed/killed job free its VRAM completely, and keeps the
+API process itself free of any CUDA context.
+"""
+
+from __future__ import annotations
+
+import multiprocessing as mp
+import queue
+import threading
+import time
+import traceback
+import uuid
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from .db import Database
+
+TERMINAL = {"done", "stopped", "failed", "interrupted"}
+OUT_QUEUE_MAX = 512
+CMD_QUEUE_MAX = 64
+
+_ctx = mp.get_context("spawn")
+
+
+def job_entry(run_id: str, kind: str, config: dict, device: str, run_dir: str, out_q, cmd_q) -> None:
+    """Runs inside the child process."""
+    from . import jobs
+    from .telemetry import StopJob, Telemetry
+
+    tel = Telemetry(run_id, out_q, cmd_q)
+    try:
+        cfg = jobs.validate(kind, config)
+        tel.status("starting", device=device)
+        summary = jobs.load(kind).run(cfg, device, tel, Path(run_dir))
+        tel.status("done", summary=summary)
+    except StopJob:
+        tel.status("stopped")
+    except Exception as e:  # noqa: BLE001 - report any failure to the UI
+        tel.log(traceback.format_exc(limit=6))
+        tel.status("failed", error=f"{type(e).__name__}: {e}")
+    finally:
+        tel.flush()
+        # Give the feeder thread a moment to push the last messages before the process exits.
+        out_q.close()
+        out_q.join_thread()
+
+
+@dataclass
+class JobHandle:
+    run_id: str
+    owner_id: int
+    owner_is_admin: bool
+    kind: str
+    device: str
+    process: Any
+    out_q: Any
+    cmd_q: Any
+    status: str = "queued"
+    started: float = field(default_factory=time.time)
+
+
+class JobManager:
+    def __init__(self, db: Database, runs_dir: Path, publish: Callable[[dict], None]):
+        self.db = db
+        self.runs_dir = runs_dir
+        self.publish = publish  # thread-safe callback into the async hub
+        self.jobs: dict[str, JobHandle] = {}
+        self._lock = threading.Lock()
+
+    # ------------------------------------------------------------------ queries
+    def active(self, owner_id: int | None = None) -> list[JobHandle]:
+        with self._lock:
+            return [j for j in self.jobs.values()
+                    if j.status not in TERMINAL and (owner_id is None or j.owner_id == owner_id)]
+
+    def admin_busy(self) -> bool:
+        return any(j.owner_is_admin for j in self.active())
+
+    def get(self, run_id: str) -> JobHandle | None:
+        with self._lock:
+            return self.jobs.get(run_id)
+
+    # ------------------------------------------------------------------ lifecycle
+    def start(self, owner_id: int, owner_is_admin: bool, kind: str, config: dict, device: str) -> str:
+        run_id = uuid.uuid4().hex[:12]
+        run_dir = self.runs_dir / run_id
+        run_dir.mkdir(parents=True, exist_ok=True)
+        self.db.create_run(run_id, owner_id, kind, config, device)
+        out_q = _ctx.Queue(OUT_QUEUE_MAX)
+        cmd_q = _ctx.Queue(CMD_QUEUE_MAX)
+        proc = _ctx.Process(target=job_entry, name=f"mllab-{run_id}", daemon=True,
+                            args=(run_id, kind, config, device, str(run_dir), out_q, cmd_q))
+        handle = JobHandle(run_id, owner_id, owner_is_admin, kind, device, proc, out_q, cmd_q)
+        with self._lock:
+            self.jobs[run_id] = handle
+        proc.start()
+        threading.Thread(target=self._pump, args=(handle,), name=f"pump-{run_id}", daemon=True).start()
+        return run_id
+
+    def command(self, run_id: str, cmd: dict[str, Any]) -> bool:
+        h = self.get(run_id)
+        if not h or h.status in TERMINAL:
+            return False
+        try:
+            h.cmd_q.put_nowait(cmd)
+            return True
+        except queue.Full:
+            return False
+
+    def kill(self, run_id: str) -> None:
+        h = self.get(run_id)
+        if h and h.process.is_alive():
+            h.process.terminate()
+
+    def shutdown(self, timeout: float = 5.0) -> None:
+        for h in self.active():
+            self.command(h.run_id, {"cmd": "stop"})
+        deadline = time.time() + timeout
+        for h in list(self.jobs.values()):
+            h.process.join(max(0.0, deadline - time.time()))
+            if h.process.is_alive():
+                h.process.terminate()
+
+    # ------------------------------------------------------------------ pump (one thread per job)
+    def _handle_msg(self, h: JobHandle, msg: dict) -> None:
+        if msg.get("type") == "status":
+            st = msg["status"]
+            if st == "starting":
+                st = "running"
+            h.status = st
+            self.db.update_run(h.run_id, st,
+                               summary=msg.get("summary") or ({"error": msg["error"]} if "error" in msg else None),
+                               ended=st in TERMINAL)
+        msg["owner_id"] = h.owner_id
+        self.publish(msg)
+
+    def _pump(self, h: JobHandle) -> None:
+        while True:
+            try:
+                self._handle_msg(h, h.out_q.get(timeout=0.5))
+                continue
+            except queue.Empty:
+                pass
+            if not h.process.is_alive():
+                # Drain anything left, then finalize.
+                while True:
+                    try:
+                        self._handle_msg(h, h.out_q.get_nowait())
+                    except queue.Empty:
+                        break
+                if h.status not in TERMINAL:
+                    code = h.process.exitcode
+                    self._handle_msg(h, {"type": "status", "run": h.run_id, "status": "failed",
+                                         "error": f"process exited with code {code}"})
+                h.process.join()
+                return

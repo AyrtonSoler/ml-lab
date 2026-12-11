@@ -1,0 +1,91 @@
+# ML Lab
+
+Laboratorio visual para construir, entrenar y evaluar modelos de ML, y **ver cómo aprenden en tiempo real**:
+curvas, fronteras de decisión, pesos, gradientes y activaciones neurona por neurona.
+
+El mismo código corre en una PC con GPU NVIDIA (CUDA), en una Mac con Apple Silicon (MPS) o en CPU. La interfaz es
+web: se usa desde cualquier navegador, y toda la visualización ocurre en el navegador, así que la GPU solo entrena.
+
+```
+Navegador ──HTTP/WebSocket──▶ API (FastAPI) ──▶ 1 proceso por entrenamiento (PyTorch, CUDA/MPS/CPU)
+   UI React + canvas            sesión, colas,        telemetría con límite de frecuencia,
+                                disponibilidad        resúmenes calculados en la GPU
+```
+
+## Estado
+
+| Fase | Contenido | Estado |
+|---|---|---|
+| F0 | Esqueleto: API, autenticación, runner por procesos, telemetría en vivo, MLP de prueba, despliegue en Windows | ✅ |
+| F1 | Datasets: carga, tabla, estadísticas, editor 2D | pendiente |
+| F2 | ML clásico (regresiones, KNN, KMeans, árboles, RF, XGBoost, SVM…) con pasos visibles | pendiente |
+| F3 | Constructor visual de redes (MLP/CNN), arbitraje de GPU | pendiente |
+| F4 | RNN/LSTM/GRU y mini-Transformer con mapas de atención | pendiente |
+| F5 | Demos: RL en juegos, dígitos/webcam, fronteras 2D | pendiente |
+| F6–F7 | Exportación, multiusuario con invitaciones, demo pública estática | pendiente |
+
+## Uso local (Mac o Linux)
+
+```bash
+cd backend
+uv sync
+uv run mllab create-admin <usuario>          # pide la contraseña
+MLLAB_COOKIE_SECURE=false uv run mllab serve # http://127.0.0.1:8700
+```
+
+Desarrollo del frontend con recarga en caliente (proxy a la API local):
+
+```bash
+cd frontend && npm install && npm run dev    # http://localhost:5173
+```
+
+## PC con Windows y GPU NVIDIA
+
+Desde la Mac (requiere acceso SSH por llave a la PC):
+
+```bash
+scripts/mac/deploy.sh <host-ssh> 'C:\mllab\app' ['C:\ruta\al\status.json']
+```
+
+Eso compila el frontend, envía solo los archivos versionados y ejecuta `scripts/windows/install.ps1` en la PC
+(entorno con uv, PyTorch con CUDA 13 y prueba de la GPU). Luego, en la PC:
+
+```powershell
+cd C:\mllab\app\backend; uv run mllab create-admin <usuario>
+# como administrador: arranque automático (tarea programada, sin guardar contraseña)
+powershell -ExecutionPolicy Bypass -File C:\mllab\app\scripts\windows\autostart.ps1
+```
+
+Para usarlo desde la Mac sin exponer ningún puerto, se abre un túnel SSH:
+
+```bash
+ssh -N -L 8701:127.0.0.1:8700 <host-ssh>     # y abrir http://127.0.0.1:8701
+```
+
+## Seguridad
+
+Pensado para compartirse con gente de confianza sin arriesgar la máquina que lo aloja:
+
+- **Escucha solo en `127.0.0.1`.** El acceso remoto pasa por un túnel SSH o un proxy con TLS (Tailscale Serve); el
+  servidor nunca se abre a la red por sí mismo.
+- **Autenticación obligatoria** en todas las rutas y en el WebSocket. Contraseñas con argon2id; sesión en una cookie
+  `HttpOnly` + `SameSite=Strict`; token CSRF en cada escritura; Origin verificado; límite de intentos de login.
+- **Sin ejecución de código del usuario:** solo se ejecutan trabajos del catálogo, con parámetros validados por un
+  esquema estricto (`extra = forbid`, rangos acotados).
+- **Aislamiento entre usuarios:** cada quien ve y controla solo sus runs; el admin ve todos.
+- **El dueño tiene prioridad.** Si el dueño usa la PC, hay un juego abierto o activó "No disponible", los invitados
+  reciben *"El laboratorio no está disponible en este momento"* (HTTP 423) y sus trabajos en curso se pausan hasta
+  que la PC queda libre.
+- Cabeceras CSP, `X-Frame-Options`, `nosniff`; `gitleaks` en CI y pre-commit; sin hostnames ni datos personales en el
+  código (todo va en `.env`, que no se versiona).
+
+## Pruebas
+
+```bash
+cd backend && uv run pytest -q && uv run ruff check .
+cd frontend && npm run build
+```
+
+## Licencia
+
+MIT

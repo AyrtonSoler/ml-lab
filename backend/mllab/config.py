@@ -1,0 +1,65 @@
+"""Runtime configuration. Everything machine- or person-specific comes from the environment (MLLAB_*) or .env."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def _default_data_dir() -> Path:
+    return Path.home() / ".mllab"
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="MLLAB_", env_file=".env", extra="ignore")
+
+    # Network: loopback only by default. Remote access goes through a reverse proxy (e.g. Tailscale Serve).
+    host: str = "127.0.0.1"
+    port: int = 8700
+
+    data_dir: Path = Field(default_factory=_default_data_dir)
+
+    # Sessions
+    session_ttl_hours: int = 12
+    cookie_secure: bool = True  # set false only for plain-http development on localhost
+    # Extra origins allowed to open the WebSocket / send state-changing requests (same-origin is always allowed).
+    allowed_origins: list[str] = []
+
+    # Trust X-Forwarded-For from a reverse proxy on loopback (Tailscale Serve, Caddy...) for per-client throttling.
+    trust_proxy_headers: bool = False
+
+    # Built frontend served at / (defaults to ../frontend/dist next to the backend when present).
+    static_dir: Path | None = None
+
+    # Login throttling
+    login_max_failures: int = 5
+    login_lockout_minutes: int = 15
+
+    # Optional integration with a host supervisor (game mode / owner presence). Path to its status.json.
+    supervisor_status: Path | None = None
+    # Directory where GPU lease / flags are written for the supervisor (defaults to status.json's folder).
+    supervisor_dir: Path | None = None
+
+    # Jobs
+    max_jobs_per_user: int = 1
+    max_jobs_admin: int = 4
+
+    @property
+    def db_path(self) -> Path:
+        return self.data_dir / "mllab.sqlite3"
+
+    @property
+    def runs_dir(self) -> Path:
+        return self.data_dir / "runs"
+
+    def ensure_dirs(self) -> None:
+        self.data_dir.mkdir(parents=True, exist_ok=True)
+        self.runs_dir.mkdir(parents=True, exist_ok=True)
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

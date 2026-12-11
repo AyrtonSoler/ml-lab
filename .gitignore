@@ -1,0 +1,30 @@
+# Secrets and machine-specific config: never commit
+.env
+.env.*
+!.env.example
+*.pw
+*.key
+*.pem
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Node / build
+node_modules/
+frontend/dist/
+
+# Runtime data
+data/
+runs/
+*.sqlite3
+*.sqlite3-*
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
