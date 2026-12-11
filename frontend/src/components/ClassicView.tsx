@@ -153,6 +153,18 @@ export function ClassicView({ points, boundary, clusters, overlay, embedding }: 
             <li><i className="swatch ring" />validation rows</li>
           </ul>
         )}
+        {points?.task === 'regression' && (() => {
+          const r = targetRange(points, boundary)
+          if (!r) return null
+          const stops = Array.from({ length: 9 }, (_, i) => `${rgb(viridis(i / 8))} ${(i / 8) * 100}%`).join(', ')
+          return (
+            <div className="key-ramp">
+              <span className="key-ramp-title">Value</span>
+              <i style={{ background: `linear-gradient(to right, ${stops})` }} />
+              <span className="key-ramp-ends"><span>{fmtVal(r[0])}</span><span>{fmtVal(r[1])}</span></span>
+            </div>
+          )
+        })()}
         <ul className="key-notes">
           {notes(points, boundary, clusters, overlay, embedding).map((n) => <li key={n}>{n}</li>)}
         </ul>
@@ -202,6 +214,16 @@ const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
 const pct = (v: number) => `${Math.round(100 * v)}%`
 
 /** What the figure shows, one short sentence per line. */
+/** The value range shared by the regression points and the heatmap, or null when there is nothing to show. */
+function targetRange(p: PointsMsg, b: BoundaryMsg | null): [number, number] | null {
+  let lo = Infinity, hi = -Infinity
+  for (const s of p.points) for (const v of s.label ?? []) { lo = Math.min(lo, v); hi = Math.max(hi, v) }
+  if (b?.vmin !== undefined) { lo = Math.min(lo, b.vmin); hi = Math.max(hi, b.vmax!) }
+  return Number.isFinite(lo) && hi > lo ? [lo, hi] : null
+}
+
+const fmtVal = (v: number) => (Math.abs(v) >= 1e4 ? `${+(v / 1e3).toPrecision(3)}k` : String(+v.toPrecision(3)))
+
 function notes(p: PointsMsg | null, b: BoundaryMsg | null, c: ClustersMsg | null, o: OverlayMsg | null,
   e: EmbeddingMsg | null): string[] {
   if (e) return [`A ${e.method} map of the data. Points that are close here are similar in the original columns.`,

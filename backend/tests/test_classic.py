@@ -142,6 +142,9 @@ def test_tree_streams_structure(folders):
     trees = tel.messages("tree")
     assert [t["data"]["depth"] for t in trees] == [1, 2, 3]
     assert trees[-1]["data"]["nodes"][0]["feature"]
+    # Thresholds come back in centimeters, not in standardized units (Iris measurements are all between 0.1 and 8).
+    splits = [n for n in trees[-1]["data"]["nodes"] if not n["leaf"]]
+    assert all(0.1 <= n["threshold"] <= 8 for n in splits)
 
 
 def test_kmeans_converges_and_scores_against_labels(folders):

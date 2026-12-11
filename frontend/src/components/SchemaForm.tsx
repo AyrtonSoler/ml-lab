@@ -15,17 +15,24 @@ function base(p: JsonSchemaProp): { prop: JsonSchemaProp; nullable: boolean } {
   return { prop: p, nullable: false }
 }
 
-/** `only` keeps just those fields, in that order; `omit` drops fields. Used to split a form into Basic and More. */
-export function SchemaForm({ props, values, onChange, only, omit }: {
+/** True when the schema has at least one field for that level (fields marked `advanced` by the server). */
+export const hasLevel = (props: Record<string, JsonSchemaProp>, level: 'basic' | 'advanced') =>
+  Object.values(props).some((p) => p.const === undefined && !!p.advanced === (level === 'advanced'))
+
+/** `only` keeps just those fields, in that order; `omit` drops fields; `level` keeps the fields the server marked as
+ *  basic or advanced. Used to split a form into Basic and More. */
+export function SchemaForm({ props, values, onChange, only, omit, level }: {
   props: Record<string, JsonSchemaProp>
   values: Record<string, unknown>
   onChange: (v: Record<string, unknown>) => void
   only?: string[]
   omit?: string[]
+  level?: 'basic' | 'advanced'
 }) {
   const set = (k: string, v: unknown) => onChange({ ...values, [k]: v })
-  const entries = only ? only.filter((k) => k in props).map((k) => [k, props[k]] as const)
-    : Object.entries(props).filter(([k]) => !omit?.includes(k))
+  const entries = (only ? only.filter((k) => k in props).map((k) => [k, props[k]] as const)
+    : Object.entries(props).filter(([k]) => !omit?.includes(k)))
+    .filter(([, p]) => !level || !!p.advanced === (level === 'advanced'))
 
   return (
     <div className="grid2">

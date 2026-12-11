@@ -20,6 +20,10 @@ from .data import sample_idx
 Task = Literal["classification", "regression", "none"]
 
 
+# Shown under "More settings" in the form; everything else is on the first screen.
+ADVANCED = {"advanced": True}
+
+
 class P(BaseModel):
     model_config = {"extra": "forbid"}
 
@@ -72,11 +76,13 @@ def _scores(ctx: Ctx, predict: Callable) -> dict[str, float | None]:
 class LinearP(P):
     solver: Literal["gd", "exact"] = Field("gd", description="Gradient descent (step by step) or the exact solution")
     degree: int = Field(1, ge=1, le=8, description="Polynomial degree (1 = straight line or plane)")
-    penalty: Literal["none", "l2", "l1"] = Field("none", description="Regularization")
-    alpha: float = Field(0.0, ge=0, le=10, description="Regularization strength")
+    penalty: Literal["none", "l2", "l1"] = Field("none", description="Regularization", json_schema_extra=ADVANCED)
+    alpha: float = Field(0.0, ge=0, le=10, description="Regularization strength", json_schema_extra=ADVANCED)
     lr: float = Field(0.05, gt=0, le=2, description="Learning rate")
     epochs: int = Field(300, ge=1, le=5000, description="Epochs")
-    batch_size: int = Field(0, ge=0, le=8192, description="Batch size (0 = all rows at once)")
+    batch_size: int = Field(
+        0, ge=0, le=8192, description="Batch size (0 = all rows at once)", json_schema_extra=ADVANCED
+    )
 
 
 class LogisticP(LinearP):
@@ -204,10 +210,14 @@ def run_logistic(ctx: Ctx) -> Result:
 # ============================================================================ KNN
 class KnnP(P):
     k: int = Field(5, ge=1, le=200, description="Neighbors (k)")
-    weights: Literal["uniform", "distance"] = Field("uniform", description="How each neighbor's vote is weighted")
-    metric: Literal["euclidean", "manhattan", "chebyshev"] = Field("euclidean", description="Distance")
+    weights: Literal["uniform", "distance"] = Field(
+        "uniform", description="How each neighbor's vote is weighted", json_schema_extra=ADVANCED
+    )
+    metric: Literal["euclidean", "manhattan", "chebyshev"] = Field(
+        "euclidean", description="Distance", json_schema_extra=ADVANCED
+    )
     sweep: bool = Field(True, description="Try every k from 1 to the max, to see over- and underfitting")
-    k_max: int = Field(30, ge=2, le=100, description="Largest k to try")
+    k_max: int = Field(30, ge=2, le=100, description="Largest k to try", json_schema_extra=ADVANCED)
 
 
 def run_knn(ctx: Ctx) -> Result:
@@ -244,13 +254,25 @@ def run_knn(ctx: Ctx) -> Result:
 # ============================================================================ trees and ensembles
 class TreeP(P):
     max_depth: int = Field(6, ge=1, le=30, description="Max depth")
-    criterion: Literal["gini", "entropy"] = Field("gini", description="Split criterion (classification)")
-    min_samples_leaf: int = Field(1, ge=1, le=500, description="Min rows per leaf")
+    criterion: Literal["gini", "entropy"] = Field(
+        "gini", description="Split criterion (classification)", json_schema_extra=ADVANCED
+    )
+    min_samples_leaf: int = Field(1, ge=1, le=500, description="Min rows per leaf", json_schema_extra=ADVANCED)
     grow: bool = Field(True, description="Grow one level at a time, up to the max depth")
 
 
-def export_tree(tree, names: list[str], classes: list[str] | None, max_nodes: int = 255) -> dict:
+def export_tree(tree, names: list[str], classes: list[str] | None, max_nodes: int = 255,
+                unscale: dict[str, tuple[float, float]] | None = None) -> dict:
+    """The tree as plain nodes. With `unscale`, split thresholds are given in the column's original units."""
     t = tree.tree_
+    unscale = unscale or {}
+
+    def threshold(i: int) -> float:
+        name = names[t.feature[i]] if t.feature[i] < len(names) else ""
+        a, b = unscale.get(name, (1.0, 0.0))
+        v = a * float(t.threshold[i]) + b
+        return float(f"{v:.4g}")
+
     nodes = []
     stack = [(0, 0)]
     while stack and len(nodes) < max_nodes:
@@ -272,7 +294,7 @@ def export_tree(tree, names: list[str], classes: list[str] | None, max_nodes: in
                 "prediction": pred,
                 "dist": dist,
                 "feature": None if leaf else names[t.feature[i]] if t.feature[i] < len(names) else str(t.feature[i]),
-                "threshold": None if leaf else round(float(t.threshold[i]), 4),
+                "threshold": None if leaf else threshold(i),
                 "left": None if leaf else int(t.children_left[i]),
                 "right": None if leaf else int(t.children_right[i]),
             }
@@ -309,7 +331,8 @@ def run_tree(ctx: Ctx) -> Result:
         ctx.frame(
             depth, m.predict, m.predict_proba if ctx.classification else None, force=True, label=f"depth {depth}"
         )
-        ctx.tel.send("tree", export_tree(m, ctx.data.feature_names, ctx.data.classes if ctx.classification else None))
+        ctx.tel.send("tree", export_tree(m, ctx.data.feature_names, ctx.data.classes if ctx.classification else None,
+                                         unscale=ctx.data.unscale))
         ctx.step()
         if m.get_depth() < depth:  # the tree stopped growing: nothing left to split
             break
@@ -324,9 +347,11 @@ def run_tree(ctx: Ctx) -> Result:
 class ForestP(P):
     n_estimators: int = Field(100, ge=1, le=1000, description="Trees")
     max_depth: int | None = Field(None, ge=1, le=50, description="Max depth (empty = no limit)")
-    max_features: Literal["sqrt", "log2", "all"] = Field("sqrt", description="Features tried at each split")
-    min_samples_leaf: int = Field(1, ge=1, le=500, description="Min rows per leaf")
-    bootstrap: bool = Field(True, description="Sample rows with replacement (bagging)")
+    max_features: Literal["sqrt", "log2", "all"] = Field(
+        "sqrt", description="Features tried at each split", json_schema_extra=ADVANCED
+    )
+    min_samples_leaf: int = Field(1, ge=1, le=500, description="Min rows per leaf", json_schema_extra=ADVANCED)
+    bootstrap: bool = Field(True, description="Sample rows with replacement (bagging)", json_schema_extra=ADVANCED)
 
 
 def run_forest(ctx: Ctx) -> Result:
@@ -361,7 +386,7 @@ class BoostP(P):
     n_estimators: int = Field(200, ge=1, le=2000, description="Rounds (trees)")
     learning_rate: float = Field(0.1, gt=0, le=1, description="Learning rate (shrinkage)")
     max_depth: int = Field(3, ge=1, le=16, description="Depth of each tree")
-    subsample: float = Field(1.0, gt=0, le=1, description="Share of rows used per round")
+    subsample: float = Field(1.0, gt=0, le=1, description="Share of rows used per round", json_schema_extra=ADVANCED)
 
 
 def run_gboost(ctx: Ctx) -> Result:
@@ -393,9 +418,11 @@ def run_gboost(ctx: Ctx) -> Result:
 class XgbP(BoostP):
     n_estimators: int = Field(300, ge=1, le=5000, description="Rounds (trees)")
     max_depth: int = Field(6, ge=0, le=16, description="Depth of each tree (0 = no limit)")
-    colsample_bytree: float = Field(1.0, gt=0, le=1, description="Share of columns used per tree")
-    reg_lambda: float = Field(1.0, ge=0, le=100, description="L2 regularization")
-    reg_alpha: float = Field(0.0, ge=0, le=100, description="L1 regularization")
+    colsample_bytree: float = Field(
+        1.0, gt=0, le=1, description="Share of columns used per tree", json_schema_extra=ADVANCED
+    )
+    reg_lambda: float = Field(1.0, ge=0, le=100, description="L2 regularization", json_schema_extra=ADVANCED)
+    reg_alpha: float = Field(0.0, ge=0, le=100, description="L1 regularization", json_schema_extra=ADVANCED)
     use_gpu: bool = Field(False, description="Train on the GPU (CUDA)")
 
 
@@ -483,10 +510,14 @@ class LgbmP(P):
     n_estimators: int = Field(300, ge=1, le=5000, description="Rounds (trees)")
     learning_rate: float = Field(0.1, gt=0, le=1, description="Learning rate")
     num_leaves: int = Field(31, ge=2, le=1024, description="Leaves per tree")
-    max_depth: int = Field(-1, ge=-1, le=32, description="Max depth (-1 = no limit)")
-    feature_fraction: float = Field(1.0, gt=0, le=1, description="Share of columns used per tree")
-    bagging_fraction: float = Field(1.0, gt=0, le=1, description="Share of rows used per tree")
-    min_child_samples: int = Field(20, ge=1, le=1000, description="Min rows per leaf")
+    max_depth: int = Field(-1, ge=-1, le=32, description="Max depth (-1 = no limit)", json_schema_extra=ADVANCED)
+    feature_fraction: float = Field(
+        1.0, gt=0, le=1, description="Share of columns used per tree", json_schema_extra=ADVANCED
+    )
+    bagging_fraction: float = Field(
+        1.0, gt=0, le=1, description="Share of rows used per tree", json_schema_extra=ADVANCED
+    )
+    min_child_samples: int = Field(20, ge=1, le=1000, description="Min rows per leaf", json_schema_extra=ADVANCED)
 
 
 def run_lightgbm(ctx: Ctx) -> Result:
@@ -555,9 +586,13 @@ def run_lightgbm(ctx: Ctx) -> Result:
 class SvmP(P):
     C: float = Field(1.0, ge=1e-3, le=1e3, description="C, the cost of each misclassified point (high = strict margin)")
     kernel: Literal["rbf", "linear", "poly", "sigmoid"] = Field("rbf", description="Kernel")
-    gamma: float | None = Field(None, ge=1e-5, le=100, description="Kernel gamma (empty = 'scale')")
-    degree: int = Field(3, ge=2, le=6, description="Degree (poly kernel)")
-    max_train: int = Field(4000, ge=100, le=20000, description="Max training rows (SVM time grows with n²)")
+    gamma: float | None = Field(
+        None, ge=1e-5, le=100, description="Kernel gamma (empty = 'scale')", json_schema_extra=ADVANCED
+    )
+    degree: int = Field(3, ge=2, le=6, description="Degree (poly kernel)", json_schema_extra=ADVANCED)
+    max_train: int = Field(
+        4000, ge=100, le=20000, description="Max training rows (SVM time grows with n²)", json_schema_extra=ADVANCED
+    )
 
 
 def run_svm(ctx: Ctx) -> Result:
@@ -590,7 +625,7 @@ def run_svm(ctx: Ctx) -> Result:
 
 
 class NbP(P):
-    var_smoothing: float = Field(1e-9, ge=1e-12, le=1.0, description="Variance smoothing")
+    var_smoothing: float = Field(1e-9, ge=1e-12, le=1.0, description="Variance smoothing", json_schema_extra=ADVANCED)
 
 
 def run_nb(ctx: Ctx) -> Result:
@@ -605,9 +640,13 @@ def run_nb(ctx: Ctx) -> Result:
 # ============================================================================ clustering
 class KmeansP(P):
     k: int = Field(3, ge=1, le=30, description="Number of clusters (k)")
-    init: Literal["k-means++", "random"] = Field("k-means++", description="How the centroids start")
-    max_iter: int = Field(50, ge=1, le=500, description="Max iterations")
-    tol: float = Field(1e-4, ge=0, le=1, description="Stop when centroids move less than this")
+    init: Literal["k-means++", "random"] = Field(
+        "k-means++", description="How the centroids start", json_schema_extra=ADVANCED
+    )
+    max_iter: int = Field(50, ge=1, le=500, description="Max iterations", json_schema_extra=ADVANCED)
+    tol: float = Field(
+        1e-4, ge=0, le=1, description="Stop when centroids move less than this", json_schema_extra=ADVANCED
+    )
 
 
 def run_kmeans(ctx: Ctx) -> Result:
@@ -652,7 +691,7 @@ def run_kmeans(ctx: Ctx) -> Result:
 class DbscanP(P):
     eps: float = Field(0.5, gt=0, le=50, description="Neighborhood radius (eps)")
     min_samples: int = Field(5, ge=1, le=200, description="Neighbors needed to be a core point")
-    max_rows: int = Field(8000, ge=100, le=30000, description="Max rows")
+    max_rows: int = Field(8000, ge=100, le=30000, description="Max rows", json_schema_extra=ADVANCED)
 
 
 def run_dbscan(ctx: Ctx) -> Result:
@@ -733,9 +772,13 @@ def _image_components(ctx: Ctx, m) -> list | None:
 class TsneP(P):
     perplexity: float = Field(30, ge=2, le=100, description="Perplexity (about how many neighbors each point looks at)")
     iterations: int = Field(750, ge=100, le=3000, description="Iterations")
-    learning_rate: float = Field(0, ge=0, le=5000, description="Learning rate (0 = automatic)")
-    exaggeration: float = Field(12, ge=1, le=50, description="Early exaggeration")
-    max_points: int = Field(1500, ge=100, le=4000, description="Max points (exact t-SNE time grows with n²)")
+    learning_rate: float = Field(
+        0, ge=0, le=5000, description="Learning rate (0 = automatic)", json_schema_extra=ADVANCED
+    )
+    exaggeration: float = Field(12, ge=1, le=50, description="Early exaggeration", json_schema_extra=ADVANCED)
+    max_points: int = Field(
+        1500, ge=100, le=4000, description="Max points (exact t-SNE time grows with n²)", json_schema_extra=ADVANCED
+    )
 
 
 def run_tsne(ctx: Ctx) -> Result:
@@ -771,8 +814,10 @@ def run_tsne(ctx: Ctx) -> Result:
 class UmapP(P):
     n_neighbors: int = Field(15, ge=2, le=200, description="Neighbors")
     min_dist: float = Field(0.1, ge=0, le=0.99, description="Min distance between points in the embedding")
-    metric: Literal["euclidean", "manhattan", "cosine"] = Field("euclidean", description="Distance")
-    max_points: int = Field(5000, ge=100, le=20000, description="Max points")
+    metric: Literal["euclidean", "manhattan", "cosine"] = Field(
+        "euclidean", description="Distance", json_schema_extra=ADVANCED
+    )
+    max_points: int = Field(5000, ge=100, le=20000, description="Max points", json_schema_extra=ADVANCED)
 
 
 def run_umap(ctx: Ctx) -> Result:

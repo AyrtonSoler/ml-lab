@@ -8,7 +8,7 @@ export interface TreeNode {
 }
 export interface TreeMsg { nodes: TreeNode[]; truncated: boolean; depth: number; leaves: number }
 
-const W = 128, H = 50, GX = 10, GY = 34
+const W = 156, H = 60, GX = 14, GY = 40
 const MAX_DEPTH_DRAWN = 6
 
 // Decision tree drawn top-down: each split shows "feature ≤ threshold"; leaves are tinted by predicted class.
@@ -43,10 +43,10 @@ export function TreeView({ tree, classes }: { tree: TreeMsg | null; classes: str
   return (
     <div className="tree-wrap">
       <p className="muted small">
-        Depth {tree.depth} · {tree.leaves} leaves
-        {(tree.truncated || tree.depth > MAX_DEPTH_DRAWN) && ` · showing the first ${MAX_DEPTH_DRAWN} levels`}
+        Depth {tree.depth}, {tree.leaves} leaves.
+        {(tree.truncated || tree.depth > MAX_DEPTH_DRAWN) && ` Only the first ${MAX_DEPTH_DRAWN} levels are drawn.`}
       </p>
-      <svg width={width} height={height} className="tree">
+      <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} className="tree">
         {drawn.map((n) => [n.left, n.right].map((c, side) => {
           const child = c === null ? undefined : byId.get(c)
           if (!child || !pos.has(child.id)) return null
@@ -66,11 +66,11 @@ export function TreeView({ tree, classes }: { tree: TreeMsg | null; classes: str
           return (
             <g key={n.id}>
               <rect x={x} y={y} width={W} height={H} rx={7} fill={fill} stroke={stroke} />
-              <text x={cx(n)} y={y + 16} textAnchor="middle" className="tree-title">
+              <text x={cx(n)} y={y + 19} textAnchor="middle" className="tree-title">
                 {n.leaf ? `→ ${short(n.prediction)}` : `${short(n.feature ?? '')} ≤ ${n.threshold}`}
               </text>
-              <text x={cx(n)} y={y + 31} textAnchor="middle" className="tree-sub">{n.samples} rows</text>
-              <text x={cx(n)} y={y + 44} textAnchor="middle" className="tree-sub">
+              <text x={cx(n)} y={y + 36} textAnchor="middle" className="tree-sub">{n.samples} rows</text>
+              <text x={cx(n)} y={y + 51} textAnchor="middle" className="tree-sub">
                 {n.dist ? `impurity ${n.impurity}` : `MSE ${n.impurity}`}
               </text>
             </g>
@@ -83,5 +83,5 @@ export function TreeView({ tree, classes }: { tree: TreeMsg | null; classes: str
 
 const short = (v: string | number) => {
   const s = String(v)
-  return s.length > 18 ? `${s.slice(0, 17)}…` : s
+  return s.length > 20 ? `${s.slice(0, 19)}…` : s
 }

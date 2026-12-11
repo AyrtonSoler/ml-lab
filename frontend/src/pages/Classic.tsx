@@ -8,7 +8,7 @@ import { ClassicView, type BoundaryMsg, type ClustersMsg, type EmbeddingMsg, typ
 import { EvalReport } from '../components/EvalReport'
 import { ChartPair, type Series } from '../components/LiveChart'
 import { RunActions } from '../components/RunActions'
-import { SchemaForm, schemaDefaults } from '../components/SchemaForm'
+import { SchemaForm, hasLevel, schemaDefaults } from '../components/SchemaForm'
 import { TreeView, type TreeMsg } from '../components/TreeView'
 
 const CHANNELS = ['points', 'boundary', 'clusters', 'tree', 'overlay', 'embedding']
@@ -17,7 +17,6 @@ const FAMILIES: Record<string, string> = {
   regression: 'Regression', classification: 'Classification', supervised: 'Classification and regression',
   clustering: 'Clustering', dimred: 'Dimensionality reduction',
 }
-const SERIES_COLORS = ['c8', 'c2', 'c1', 'c3', 'c7', 'c4', 'c6', 'c5']
 const SCORE_KEYS = /(acc|r2|explained|cumulative|auc|f1)$/
 
 type Cols = { step: number[]; [k: string]: (number | null)[] }
@@ -39,6 +38,8 @@ export function Classic({ user }: { user: User }) {
   const [split, setSplit] = useState({ val: 0.15, test: 0.15, scaling: 'standard' })
   const [delay, setDelay] = useState<number | null>(null)
   const [maxRows, setMaxRows] = useState(20000)
+  const [side, setSide] = useState<'setup' | 'runs'>('setup')
+  const [runView, setRunView] = useState<'progress' | 'tree' | 'results' | null>(null)
 
   const [runs, setRuns] = useState<Run[]>([])
   const [avail, setAvail] = useState<Availability | null>(null)
@@ -92,6 +93,18 @@ export function Classic({ user }: { user: User }) {
     }).catch(() => {})
   }, [])
 
+  // Curves already recorded (a finished run, or one that started before it was opened).
+  const loadHistory = useCallback((runId: string) => {
+    api.metrics(runId).then((m) => {
+      if (selectedRef.current !== runId || !m.columns.step) return
+      const c: Cols = { step: m.columns.step as number[] }
+      for (const [k, v] of Object.entries(m.columns)) if (k !== 'step') c[k] = v
+      cols.current = c
+      setSeries(seriesFor(Object.keys(c).filter((k) => k !== 'step')))
+      setVersion((v) => v + 1)
+    }).catch(() => {})
+  }, [])
+
   useEffect(() => socket.on((m: ServerMsg) => {
     if (m.type === 'availability') { api.availability().then(setAvail).catch(() => {}); return }
     if (m.type === 'status') {
@@ -125,10 +138,10 @@ export function Classic({ user }: { user: User }) {
     if (selected) socket.unsubscribe(selected)
     cols.current = { step: [] }
     setSeries([]); setVersion((v) => v + 1); setVis(NO_VISUALS); setReport(null); setLogs([]); setError(null)
-    setSelected(runId)
+    setSelected(runId); setRunView(null)
     socket.subscribe(runId, CHANNELS)
     const r = runs.find((x) => x.id === runId)
-    if (r && !ACTIVE.has(r.status)) fetchReport(runId)
+    if (r && !ACTIVE.has(r.status)) { fetchReport(runId); loadHistory(runId) }
   }
 
   async function start() {
@@ -171,141 +184,224 @@ export function Classic({ user }: { user: User }) {
     return g
   }, [algos])
 
+  const view = runView ?? (run && !ACTIVE.has(run.status) ? 'results' : 'progress')
+  const dsName = (id: unknown) => datasets.find((d) => d.id === id)?.name ?? String(id ?? '')
+  const props = algo?.schema.properties ?? {}
+  const canTrain = !blocked && !!dsId && !!algo && !needsTarget && !mismatch
+  const tabs: [typeof view, string][] = [['progress', 'Progress'], ...(vis.tree ? [['tree', 'The tree'] as [typeof view, string]] : []), ['results', 'Results']]
+
   return (
     <div className="lab">
-      {blocked && <div className="banner warn">⚠ {avail?.message ?? 'The lab is not available right now'}</div>}
-      <main>
-        <aside>
-          <section className="card">
-            <h2>Classic ML</h2>
-            <label>Dataset
-              <select value={dsId} onChange={(e) => setDsId(e.target.value)} onFocus={loadDatasets}>
-                {datasets.length === 0 && <option value="">Add one under Data first</option>}
-                {datasets.map((d) => <option key={d.id} value={d.id}>{d.name} · {d.kind === 'image' ? 'images' : 'table'} ({d.rows})</option>)}
-              </select>
-            </label>
-            {ds?.kind === 'tabular' && (
-              <label>Target (what to predict)
-                <select value={target ?? ''} onChange={(e) => setTarget(e.target.value || null)}>
-                  <option value="">None (clustering or projection only)</option>
-                  {ds.profile.columns?.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
-                </select>
-              </label>
-            )}
-            <label>Algorithm
-              <select value={algoKey} onChange={(e) => setAlgoKey(e.target.value)}>
-                {Object.entries(grouped).map(([fam, list]) => (
-                  <optgroup key={fam} label={FAMILIES[fam] ?? fam}>
-                    {list.map((a) => <option key={a.key} value={a.key}>{a.name}{a.gpu ? ' ⚡' : ''}</option>)}
-                  </optgroup>
-                ))}
-              </select>
-            </label>
-            {algo && <p className="muted small">{algo.description}</p>}
-            {mismatch && <p className="error">{mismatch}</p>}
-            {needsTarget && <p className="error">This algorithm needs a target column.</p>}
+      {blocked && <div className="banner warn">{avail?.message ?? 'The lab is not available right now'}</div>}
+      <div className="bench">
+        <aside className="bench-side">
+          <div className="side-tabs" role="tablist">
+            <button role="tab" aria-selected={side === 'setup'} className={side === 'setup' ? 'on' : ''} onClick={() => setSide('setup')}>Setup</button>
+            <button role="tab" aria-selected={side === 'runs'} className={side === 'runs' ? 'on' : ''} onClick={() => setSide('runs')}>
+              Runs <span className="count">{runs.length}</span></button>
+          </div>
 
-            {algo && <SchemaForm props={algo.schema.properties} values={params} onChange={setParams} />}
-
-            <details className="more">
-              <summary>Data and speed</summary>
-              <div className="grid2">
-                <label>Validation<input type="number" min={0} max={0.4} step={0.05} value={split.val}
-                  onChange={(e) => setSplit({ ...split, val: Number(e.target.value) })} /></label>
-                <label>Test<input type="number" min={0} max={0.5} step={0.05} value={split.test}
-                  onChange={(e) => setSplit({ ...split, test: Number(e.target.value) })} /></label>
-                <label>Scaling
-                  <select value={split.scaling} onChange={(e) => setSplit({ ...split, scaling: e.target.value })}>
-                    <option value="standard">standardize</option><option value="minmax">min–max</option>
-                    <option value="robust">robust</option><option value="none">none</option>
+          {side === 'setup' && (
+            <div className="side-body">
+              <section>
+                <h3>Data</h3>
+                <label>Dataset
+                  <select value={dsId} onChange={(e) => setDsId(e.target.value)} onFocus={loadDatasets}>
+                    {datasets.length === 0 && <option value="">No datasets yet</option>}
+                    {datasets.map((d) => <option key={d.id} value={d.id}>{d.name} · {d.kind === 'image' ? 'images' : 'table'} ({d.rows.toLocaleString()})</option>)}
                   </select>
                 </label>
-                <label>Max rows<input type="number" min={100} max={200000} step={1000} value={maxRows}
-                  onChange={(e) => setMaxRows(Number(e.target.value))} /></label>
-              </div>
-              <label>Pause between steps: {delay ?? algo?.default_delay_ms ?? 0} ms
-                <input type="range" min={0} max={1500} step={10} value={delay ?? algo?.default_delay_ms ?? 0}
-                  onChange={(e) => setDelay(Number(e.target.value))} />
-              </label>
-              <p className="muted small">Scaling is fitted on the training split only. The pause does not change the result;
-                it only slows things down so you can see each step.</p>
-            </details>
-            {error && <p className="error">{error}</p>}
-            <button onClick={start} disabled={blocked || !dsId || !algo || !!needsTarget}
-              title={blocked ? avail?.message ?? '' : ''}>Train</button>
-          </section>
+                {ds?.kind === 'tabular' && (
+                  <label>Target (what to predict)
+                    <select value={target ?? ''} onChange={(e) => setTarget(e.target.value || null)}>
+                      <option value="">None (clustering or projection only)</option>
+                      {ds.profile.columns?.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
+                    </select>
+                  </label>
+                )}
+              </section>
 
-          <section className="card runs">
-            <h2>Runs</h2>
-            {runs.length === 0 && <p className="muted small">No runs yet.</p>}
-            <ul>
-              {runs.map((r) => (
-                <li key={r.id} className={r.id === selected ? 'active' : ''} onClick={() => select(r.id)}>
-                  <span className={`dot ${r.status}`} />
-                  <code>{r.id.slice(0, 6)}</code>
-                  <span>{algos.find((a) => a.key === r.config.algo)?.name ?? String(r.config.algo)}</span>
-                  {user.role === 'admin' && r.owner && r.owner !== user.username && <span className="tag">{r.owner}</span>}
-                  <span className="muted small right">{headline(r)}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
+              <section>
+                <h3>Algorithm</h3>
+                <label>
+                  <select value={algoKey} onChange={(e) => setAlgoKey(e.target.value)} aria-label="Algorithm">
+                    {Object.entries(grouped).map(([fam, list]) => (
+                      <optgroup key={fam} label={FAMILIES[fam] ?? fam}>
+                        {list.map((a) => <option key={a.key} value={a.key}>{a.name}{a.gpu ? ' (GPU)' : ''}</option>)}
+                      </optgroup>
+                    ))}
+                  </select>
+                </label>
+                {algo && <p className="muted small algo-desc">{algo.description}</p>}
+                {mismatch && <p className="error small">{mismatch}</p>}
+                {needsTarget && <p className="error small">This algorithm needs a target column.</p>}
+                {algo && hasLevel(props, 'basic') && <SchemaForm props={props} values={params} onChange={setParams} level="basic" />}
+                <details className="more">
+                  <summary>More settings</summary>
+                  {algo && hasLevel(props, 'advanced') && <SchemaForm props={props} values={params} onChange={setParams} level="advanced" />}
+                  <div className="grid2">
+                    <label>Validation share<input type="number" min={0} max={0.4} step={0.05} value={split.val}
+                      onChange={(e) => setSplit({ ...split, val: Number(e.target.value) })} /></label>
+                    <label>Test share<input type="number" min={0} max={0.5} step={0.05} value={split.test}
+                      onChange={(e) => setSplit({ ...split, test: Number(e.target.value) })} /></label>
+                    <label>Scaling
+                      <select value={split.scaling} onChange={(e) => setSplit({ ...split, scaling: e.target.value })}>
+                        <option value="standard">standardize</option><option value="minmax">min–max</option>
+                        <option value="robust">robust</option><option value="none">none</option>
+                      </select>
+                    </label>
+                    <label>Max rows<input type="number" min={100} max={200000} step={1000} value={maxRows}
+                      onChange={(e) => setMaxRows(Number(e.target.value))} /></label>
+                  </div>
+                  <label>Pause between steps: {delay ?? algo?.default_delay_ms ?? 0} ms
+                    <input type="range" min={0} max={1500} step={10} value={delay ?? algo?.default_delay_ms ?? 0}
+                      onChange={(e) => setDelay(Number(e.target.value))} />
+                  </label>
+                  <p className="muted small">Scaling is fitted on the training rows only. The pause does not change the
+                    result. It slows the run down so you can watch each step.</p>
+                </details>
+              </section>
+            </div>
+          )}
+
+          {side === 'runs' && (
+            <div className="side-body runs">
+              {runs.length === 0 && <p className="muted small">No runs yet.</p>}
+              <ul>
+                {runs.map((r) => (
+                  <li key={r.id} className={r.id === selected ? 'active' : ''} onClick={() => select(r.id)}>
+                    <span className={`dot ${r.status}`} aria-hidden />
+                    <span className="grow">{dsName(r.config.dataset)} · {algos.find((a) => a.key === r.config.algo)?.name ?? String(r.config.algo)}</span>
+                    {user.role === 'admin' && r.owner && r.owner !== user.username && <span className="tag">{r.owner}</span>}
+                    <span className="muted small right">{headline(r)}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          <div className="side-foot">
+            {error && <p className="error small">{error}</p>}
+            <button className="primary wide" onClick={start} disabled={!canTrain} title={blocked ? avail?.message ?? '' : ''}>Train</button>
+          </div>
         </aside>
 
-        <section className="live">
-          {!run && <div className="empty muted">Pick a dataset and an algorithm, then press Train. Or open a run from the list.</div>}
+        <section className="bench-main">
+          {!run && (
+            <div className="empty-state">
+              <h2>Train a classic model</h2>
+              {datasets.length === 0
+                ? <p>You need a dataset first. Iris and a few others are one click away on the Data page.</p>
+                : <p>Pick a dataset and an algorithm on the left, then press Train. You can watch it fit step by step,
+                  and the evaluation shows up here when it finishes.</p>}
+              {runs.length > 0 && <p className="muted">Or open one of your {runs.length} earlier runs from the Runs tab.</p>}
+            </div>
+          )}
           {run && (
             <>
-              <div className="card toolbar">
-                <strong>{runAlgo?.name ?? String(run.config.algo)}</strong>
-                <span className={`pill ${run.status}`}>{run.status}</span>
-                <span className="muted small">{datasets.find((d) => d.id === run.config.dataset)?.name ?? String(run.config.dataset)} · {run.device}</span>
+              <div className="run-head">
+                <div>
+                  <h2>{runAlgo?.name ?? String(run.config.algo)} <code>{run.id.slice(0, 6)}</code>
+                    <span className={`pill ${run.status}`}>{run.status}</span></h2>
+                  <p className="muted small">{dsName(run.config.dataset)} · {run.device}{headline(run) !== run.status ? ` · ${headline(run)}` : ''}</p>
+                </div>
                 <div className="spacer" />
                 {ACTIVE.has(run.status) && (
                   <>
                     {run.status === 'paused'
                       ? <button className="small" onClick={() => api.control(run.id, 'resume').catch((e) => setError(describeError(e)))}>Resume</button>
-                      : <button className="small" onClick={() => api.control(run.id, 'pause').catch((e) => setError(describeError(e)))}>Pause</button>}
+                      : <button className="small ghost" onClick={() => api.control(run.id, 'pause').catch((e) => setError(describeError(e)))}>Pause</button>}
                     <button className="small danger" onClick={() => api.control(run.id, 'stop').catch((e) => setError(describeError(e)))}>Stop</button>
                   </>
                 )}
-                <RunActions run={run} onDeleted={() => { setSelected(null); refreshRuns() }} />
+                {!ACTIVE.has(run.status) && <RunActions run={run} onDeleted={() => { setSelected(null); refreshRuns() }} />}
               </div>
               {run.status === 'failed' && <div className="card error">{String(run.summary?.error ?? error ?? 'failed')}</div>}
-              {logs.length > 0 && ACTIVE.has(run.status) && <div className="card small muted">{logs[logs.length - 1]}</div>}
-              {series.length > 0 && (
-                <ChartPair titles={[chartTitle(runAlgo), 'Score']} series={series} data={cols.current} version={version} />
-              )}
-              <div className="row">
-                <div className="card"><ClassicView {...vis} /></div>
-                {vis.tree && <div className="card grow"><h3>Tree</h3><TreeView tree={vis.tree} classes={vis.points?.classes ?? null} /></div>}
+
+              <div className="view-tabs" role="tablist">
+                {tabs.map(([k, label]) => (
+                  <button key={k} role="tab" aria-selected={view === k} className={view === k ? 'on' : ''} onClick={() => setRunView(k)}>{label}</button>
+                ))}
               </div>
-              {report && <div className="card"><h3 className="card-title">Evaluation</h3><EvalReport report={report} /></div>}
+
+              {view === 'progress' && (
+                <>
+                  {cols.current.step.length > 1
+                    ? <ChartPair titles={chartTitles(series.map((x) => x.key))} series={series} data={cols.current} version={version}
+                      xLabel={X_LABELS[String(run.config.algo)] ?? 'step'} />
+                    : ACTIVE.has(run.status) && <div className="card muted small">Waiting for the first step…</div>}
+                  {logs.length > 0 && ACTIVE.has(run.status) && <p className="muted small log-line">{logs[logs.length - 1]}</p>}
+                  {(vis.points || vis.embedding || vis.clusters) && (
+                    <div className="card"><h3 className="card-title">{planeTitle(vis)}</h3><ClassicView {...vis} /></div>
+                  )}
+                  {cols.current.step.length <= 1 && !vis.points && !vis.embedding && !vis.clusters && !ACTIVE.has(run.status) && (
+                    <div className="card muted small">This run recorded nothing to watch. Its numbers are under Results.</div>
+                  )}
+                </>
+              )}
+
+              {view === 'tree' && vis.tree && (
+                <div className="card">
+                  <h3 className="card-title">The tree</h3>
+                  <p className="card-sub">Each box is a question about one column. Rows go left when the answer is yes. The
+                    leaves at the bottom hold the prediction.</p>
+                  <TreeView tree={vis.tree} classes={vis.points?.classes ?? null} />
+                </div>
+              )}
+
+              {view === 'results' && (
+                report
+                  ? <div className="card"><h3 className="card-title">Evaluation</h3><EvalReport report={report} /></div>
+                  : <div className="card muted small">{ACTIVE.has(run.status) ? 'Results appear when training finishes.' : 'This run has no evaluation.'}</div>
+              )}
             </>
           )}
         </section>
-      </main>
+      </div>
     </div>
   )
 }
 
-function seriesFor(keys: string[]): Series[] {
-  return keys.map((k, i) => ({
-    key: k, label: k.replace(/_/g, ' '), color: SERIES_COLORS[i % SERIES_COLORS.length],
-    scale: SCORE_KEYS.test(k) ? 'y2' : undefined,
-  }))
+function planeTitle(v: Visuals): string {
+  if (v.embedding) return 'The data in two dimensions'
+  if (v.clusters) return 'Clusters on the plane'
+  return 'Predictions on the plane'
 }
 
-function chartTitle(a: ClassicAlgo | undefined): string {
-  switch (a?.key) {
-    case 'knn': return 'Accuracy or R² for each k'
-    case 'tree': return 'Metrics by depth'
-    case 'random_forest': return 'Metrics by number of trees'
-    case 'kmeans': return 'Inertia per iteration'
-    case 'pca': return 'Variance explained per component'
-    case 'tsne': return 'KL divergence per iteration'
-    default: return a?.family === 'supervised' ? 'Metrics per round' : 'Training'
-  }
+const METRIC_WORDS: Record<string, string> = {
+  acc: 'accuracy', r2: 'R²', loss: 'loss', logloss: 'log loss', mlogloss: 'log loss', multi_logloss: 'log loss',
+  binary_logloss: 'log loss', rmse: 'RMSE', l2: 'squared error', mae: 'MAE', l1: 'absolute error', error: 'error rate',
+  merror: 'error rate', leaves: 'leaves', inertia: 'inertia', explained: 'this component', cumulative: 'all so far',
+  kl: 'KL divergence', clusters: 'clusters', noise_frac: 'share of noise points',
+}
+// Training lines in one color family, validation in another, the same way on every page.
+const PAIR_COLORS: Record<string, [string, string]> = { score: ['c1', 'c3'], other: ['c8', 'c2'] }
+
+function seriesFor(keys: string[]): Series[] {
+  let extra = 0
+  return keys.map((k) => {
+    const m = /^(train|val)_(.+)$/.exec(k)
+    const metric = m ? m[2] : k
+    const score = SCORE_KEYS.test(k)
+    const word = METRIC_WORDS[metric] ?? metric.replace(/_/g, ' ')
+    const label = m ? `${m[1] === 'train' ? 'training' : 'validation'} ${word}` : word
+    const color = m ? PAIR_COLORS[score ? 'score' : 'other'][m[1] === 'train' ? 0 : 1] : ['c4', 'c6', 'c5', 'c7'][extra++ % 4]
+    return { key: k, label, color, scale: score ? 'y2' : undefined }
+  })
+}
+
+/** Titles for the two charts, read from the series the run recorded. */
+function chartTitles(keys: string[]): [string, string] {
+  const first = keys.includes('leaves') ? 'Leaves' : keys.includes('inertia') ? 'Inertia (lower means tighter clusters)'
+    : keys.includes('kl') ? 'KL divergence' : keys.includes('clusters') ? 'Clusters' : 'Loss'
+  const second = keys.some((k) => k.endsWith('acc')) ? 'Accuracy' : keys.some((k) => k.endsWith('r2')) ? 'R²'
+    : keys.includes('explained') ? 'Share of the variance explained' : 'Score'
+  return [first, second]
+}
+
+const X_LABELS: Record<string, string> = {
+  linear: 'epoch', logistic: 'epoch', knn: 'k', tree: 'depth', random_forest: 'trees', gradient_boosting: 'round', xgboost: 'round',
+  lightgbm: 'round', kmeans: 'iteration', pca: 'component', tsne: 'iteration',
 }
 
 function headline(r: Run): string {

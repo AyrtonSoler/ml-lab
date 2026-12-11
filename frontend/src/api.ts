@@ -101,6 +101,7 @@ export interface JsonSchemaProp {
   type?: string; title?: string; description?: string; default?: unknown
   minimum?: number; maximum?: number; exclusiveMinimum?: number; exclusiveMaximum?: number
   enum?: string[]; const?: unknown; anyOf?: JsonSchemaProp[]
+  advanced?: boolean // shown under "More settings"
 }
 
 export interface ClassicAlgo {

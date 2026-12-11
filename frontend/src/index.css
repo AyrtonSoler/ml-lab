@@ -417,11 +417,12 @@ details.more { margin: 4px 0 12px; }
 details.more summary { cursor: pointer; color: var(--muted); font-size: 12px; margin-bottom: 8px; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; font-size: 12px; color: var(--muted); }
 .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
-.tree-wrap { overflow: auto; max-height: 520px; }
+.tree-wrap { overflow: auto; max-height: 680px; }
+.tree-wrap svg.tree { display: block; margin: 8px auto 0; }
 .tree text { fill: var(--text); }
-.tree .tree-title { font-size: 11px; font-weight: 600; }
-.tree .tree-sub { font-size: 10px; fill: var(--muted); }
-.tree .tree-edge { font-size: 10px; fill: var(--axis); }
+.tree .tree-title { font-size: 13px; font-weight: 600; }
+.tree .tree-sub { font-size: 12px; fill: var(--muted); }
+.tree .tree-edge { font-size: 12px; fill: var(--muted); }
 .eval { display: flex; flex-direction: column; gap: 12px; }
 .eval-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; align-items: start; }
 .eval-grid .card { background: var(--panel-2); }
@@ -756,6 +757,10 @@ table.curve-key { border-collapse: collapse; font-size: 13.5px; margin: 8px auto
 table.curve-key td { padding: 3px 10px; }
 table.curve-key td:last-child { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
 table.curve-key i { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 8px; vertical-align: -1px; }
+.key-ramp { display: grid; gap: 4px; margin: 4px 0 2px; max-width: 220px; }
+.key-ramp-title { font-size: 13px; color: var(--muted); }
+.key-ramp i { display: block; height: 10px; border-radius: 3px; }
+.key-ramp-ends { display: flex; justify-content: space-between; font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .samples { gap: 10px; justify-content: center; }
 .samples figure { font-size: 13px; padding: 5px; border-width: 2px; }
 

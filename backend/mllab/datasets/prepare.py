@@ -49,6 +49,9 @@ class Prepared:
     X: dict[str, np.ndarray] = field(default_factory=dict)  # train / val / test
     y: dict[str, np.ndarray] = field(default_factory=dict)
     summary: dict = field(default_factory=dict)
+    # Numeric feature -> (a, b) so that the original value is a * scaled + b. Lets a tree say "age <= 42"
+    # instead of "age <= 0.31". Missing for unscaled and encoded columns.
+    unscale: dict[str, tuple[float, float]] = field(default_factory=dict)
 
 
 def _split_indices(n: int, y: np.ndarray | None, r: Recipe) -> dict[str, np.ndarray]:
@@ -159,6 +162,8 @@ def prepare_tabular(df: pd.DataFrame, r: Recipe) -> Prepared:
     fitted = {}
     if num and r.scaling != "none":
         sc = ct.named_transformers_["num"].named_steps["scale"]
+        back = sc.inverse_transform(np.vstack([np.zeros(len(num)), np.ones(len(num))]))
+        prep.unscale = {c: (float(back[1, j] - back[0, j]), float(back[0, j])) for j, c in enumerate(num)}
         for attr in ("mean_", "scale_", "data_min_", "data_max_", "center_"):
             if hasattr(sc, attr):
                 fitted[attr.rstrip("_")] = {c: round(float(v), 5) for c, v in zip(num, getattr(sc, attr), strict=False)}
