@@ -59,7 +59,7 @@ powershell -ExecutionPolicy Bypass -File C:\mllab\app\scripts\windows\autostart.
 Para usarlo desde la Mac sin exponer ningún puerto, se abre un túnel SSH:
 
 ```bash
-ssh -N -L 8701:127.0.0.1:8700 <host-ssh>     # y abrir http://127.0.0.1:8701
+ssh -N -L 8701:127.0.0.1:8700 <host-ssh>     # y abrir http://localhost:8701
 ```
 
 ## Seguridad
