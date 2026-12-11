@@ -20,7 +20,7 @@ import numpy as np
 class Pendulo:
     """Cart-pole with the standard equations of motion (Barto, Sutton & Anderson, 1983)."""
 
-    OBS, ACTIONS = 4, ["izquierda", "derecha"]
+    OBS, ACTIONS = 4, ["left", "right"]
     FEATURES = ["position", "velocity", "angle", "angular velocity"]
     MAX_STEPS = 500
     G, M_CART, M_POLE, HALF_LEN, FORCE, DT = 9.8, 1.0, 0.1, 0.5, 10.0, 0.02
@@ -135,8 +135,9 @@ class Serpiente:
 class Atrapa:
     """A basket at the bottom of a W×H board. Fruit (+1) and rocks (-1) fall one row per step."""
 
-    OBS, ACTIONS = 10, ["izquierda", "quieto", "derecha"]
-    FEATURES = ["canasta x"] + [f"{k} {i}" for i in (1, 2, 3) for k in ("dx", "altura", "tipo")]
+    OBS, ACTIONS = 10, ["left", "stay", "right"]
+    FEATURES = ["basket position"] + [f"item {i} {k}" for i in (1, 2, 3)
+                                      for k in ("sideways", "height", "fruit or rock")]
     W, H, MAX_STEPS = 9, 12, 300
 
     def __init__(self, seed: int = 0):
