@@ -19,7 +19,7 @@ Navegador ──HTTP/WebSocket──▶ API (FastAPI) ──▶ 1 proceso por en
 | F0 | Esqueleto: API, autenticación, runner por procesos, telemetría en vivo, MLP de prueba, despliegue en Windows | ✅ |
 | F1 | Datasets: carga (CSV/TSV/Parquet/NPZ/ZIP de imágenes), integrados (Iris, Wine, MNIST, CIFAR-10…), tabla virtualizada, perfil por columna, dispersión y correlaciones, editor 2D, recetas de preparación sin leakage | ✅ |
 | F2 | ML clásico con pasos visibles: regresión lineal/polinómica/logística por descenso de gradiente, KNN (barrido de k), árbol que crece por niveles, random forest, gradient boosting, XGBoost (CPU o GPU), LightGBM, SVM, Naive Bayes, K-means animado, DBSCAN, PCA, t-SNE iteración por iteración (CPU/MPS/CUDA) y UMAP; matriz de confusión, ROC/PR, residuales e importancia de variables | ✅ |
-| F3 | Constructor visual de redes (MLP/CNN), arbitraje de GPU | pendiente |
+| F3 | Constructor de redes por capas (densa, convolución, pooling, BatchNorm, dropout, bloques residuales) con inferencia de formas y VRAM; pérdidas, optimizadores, schedulers, L1/L2, early stopping y aumento de datos; vistas en vivo (histogramas de pesos y gradientes, flujo del gradiente, neuronas muertas/saturadas, mapas de activación, filtros, predicciones); checkpoints, seguir entrenando, comparación de runs, búsqueda de hiperparámetros con Optuna y prioridad de GPU sobre Ollama | ✅ |
 | F4 | RNN/LSTM/GRU y mini-Transformer con mapas de atención | pendiente |
 | F5 | Demos: RL en juegos, dígitos/webcam, fronteras 2D | pendiente |
 | F6–F7 | Exportación, multiusuario con invitaciones, demo pública estática | pendiente |
