@@ -22,7 +22,7 @@ Navegador ──HTTP/WebSocket──▶ API (FastAPI) ──▶ 1 proceso por en
 | F3 | Constructor de redes por capas (densa, convolución, pooling, BatchNorm, dropout, bloques residuales) con inferencia de formas y VRAM; pérdidas, optimizadores, schedulers, L1/L2, early stopping y aumento de datos; vistas en vivo (histogramas de pesos y gradientes, flujo del gradiente, neuronas muertas/saturadas, mapas de activación, filtros, predicciones); checkpoints, seguir entrenando, comparación de runs, búsqueda de hiperparámetros con Optuna y prioridad de GPU sobre Ollama | ✅ |
 | F4 | Secuencias con RNN, LSTM, GRU y un Transformer tipo GPT: modelos de lenguaje por caracteres (con generación interactiva y probabilidad de cada carácter), pronóstico de series (contra el pronóstico ingenuo, a un paso y autoregresivo) e imágenes leídas fila por fila; vistas en vivo de la memoria (estados ocultos y compuertas), mapas de atención por capa y cabeza y embeddings de caracteres; datasets de texto | ✅ |
 | F5 | Demos «cómo piensa»: agentes que aprenden a jugar (carro y péndulo, serpiente y un juego propio) con DQN, PPO o neuroevolución, viendo la partida, lo que perciben, sus neuronas y el valor de cada acción; dibujar o usar la cámara frente a una red de imágenes con saliencia, Grad-CAM y lo que ve cada capa; autoencoder/VAE con espacio latente navegable; fronteras de varios modelos lado a lado | ✅ |
-| F6–F7 | Exportación, multiusuario con invitaciones, demo pública estática | pendiente |
+| F6 | Pulido: exportar modelos a ONNX (con la descripción de la entrada dentro del archivo) y a torch.export (.pt2) para usarlos sin el laboratorio; reporte de cada run en una página HTML imprimible; borrar runs; plantillas por tipo de modelo en cada página | ✅ |
 
 ## Uso local (Mac o Linux)
 

@@ -386,3 +386,4 @@ canvas.draw { width: 280px; height: 280px; border-radius: 8px; border: 1px solid
 .row-controls select.auto, select.auto { width: auto; }
 .draw-demo, .playground { padding: 10px 16px; display: flex; flex-direction: column; gap: 12px; }
 .draw-demo > .row { align-items: stretch; }
+.danger-text { color: #f87171; }

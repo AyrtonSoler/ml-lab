@@ -17,6 +17,8 @@ import time
 PACKAGES = {"numpy": False, "pandas": False, "pyarrow": False, "scipy": True, "sklearn": True, "xgboost": True,
             "lightgbm": True, "numba": True, "pynndescent": True, "umap": True, "torch": False, "torchvision": False,
             "PIL": False, "optuna": True, "sqlalchemy": False, "yaml": False}
+# Optional features: if blocked, only that feature turns off (e.g. ONNX export); the lab still works.
+FEATURES = {"onnx": "exportar a ONNX", "onnxscript": "exportar a ONNX"}
 
 CHILD = r"""
 import importlib, json, pkgutil, sys
@@ -68,7 +70,7 @@ def _check(pkg: str, walk: bool) -> dict:
 
 def run() -> int:
     bad = 0
-    for pkg, walk in PACKAGES.items():
+    for pkg, walk in {**PACKAGES, **dict.fromkeys(FEATURES, False)}.items():
         res = _check(pkg, walk)
         if res["errors"]:
             # Smart App Control may block the first load of a file it has not seen yet while it looks up its
@@ -77,6 +79,9 @@ def run() -> int:
             res = _check(pkg, walk)
         if not res["errors"]:
             print(f"ok       {pkg}")
+            continue
+        if pkg in FEATURES:
+            print(f"WARN     {pkg}: no carga, se desactiva «{FEATURES[pkg]}» ({res['errors'][0][1][:120]})")
             continue
         bad += 1
         blocked = any(any(h in msg for h in BLOCK_HINTS) for _, msg in res["errors"])

@@ -12,6 +12,7 @@ import {
   ArchView, FiltersView, GradientFlow, InspectView, LayerDetail, Mistakes, SamplesView,
   type FiltersMsg, type InspectMsg, type LayersMsg, type ProbeMsg, type SamplesMsg,
 } from '../components/NetViews'
+import { RunActions } from '../components/RunActions'
 import { SchemaForm, schemaDefaults } from '../components/SchemaForm'
 import { SearchView, type TrialRec, type TrialsMsg } from '../components/SearchView'
 
@@ -404,6 +405,7 @@ export function Nets({ user }: { user: User }) {
                         <a className="button small ghost" href={api.checkpointUrl(run.id)} download>⬇ Pesos</a>
                       </>
                     )}
+                    <RunActions run={run} onDeleted={() => { setSelected(null); refreshRuns() }} />
                   </>
                 )}
               </div>

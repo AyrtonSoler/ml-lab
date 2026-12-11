@@ -623,6 +623,60 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(404, "sin checkpoint")
         return FileResponse(f, filename=f"mllab-{run_id[:6]}-{f.name}", media_type="application/octet-stream")
 
+    @app.get("/api/runs/{run_id}/export")
+    def run_export(run_id: str, u: UserDep, format: Literal["onnx", "pt2"] = "onnx"):  # noqa: A002
+        """The model in a portable format, plus a description of its input and output (header x-model-info)."""
+        from . import export as E
+
+        run = _owned_run(run_id, u)
+        if run["status"] not in ("done", "stopped"):
+            raise HTTPException(409, "el run aún no termina")
+        try:
+            with _infer_lock:
+                path, desc = E.export(run, settings.runs_dir / run_id, format)
+        except FileNotFoundError:
+            raise HTTPException(409, "este run no tiene pesos guardados") from None
+        except E.ExportError as e:
+            raise HTTPException(422, str(e)) from None
+        st.db.audit(u.id, "run.export", {"run": run_id, "format": format})
+        return FileResponse(path, filename=f"mllab-{run['kind']}-{run_id[:6]}{E.FORMATS[format]}",
+                            media_type="application/octet-stream",
+                            headers={"x-model-info": base64.b64encode(json.dumps(desc).encode()).decode()})
+
+    @app.get("/api/export/formats")
+    def export_formats(_u: UserDep) -> dict:
+        from . import export as E
+
+        return {"onnx": E.onnx_available(), "pt2": True}
+
+    @app.get("/api/runs/{run_id}/report.html")
+    def run_report_html(run_id: str, u: UserDep, download: bool = False) -> Response:
+        from . import report
+
+        run = _owned_run(run_id, u)
+        headers = {"content-security-policy": report.CSP, "x-content-type-options": "nosniff"}
+        if download:
+            headers["content-disposition"] = f'attachment; filename="mllab-{run["kind"]}-{run_id[:6]}.html"'
+        return Response(report.render(run, settings.runs_dir / run_id), media_type="text/html; charset=utf-8",
+                        headers=headers)
+
+    @app.delete("/api/runs/{run_id}")
+    def delete_run(run_id: str, u: UserDep) -> dict:
+        import shutil
+
+        run = _owned_run(run_id, u)
+        if any(h.run_id == run_id for h in st.manager.active()):
+            raise HTTPException(409, "detén el run antes de borrarlo")
+        folder = (settings.runs_dir / run_id).resolve()
+        if folder.parent != settings.runs_dir.resolve():
+            raise HTTPException(400, "ruta inválida")
+        shutil.rmtree(folder, ignore_errors=True)
+        st.db.delete_run(run_id)
+        for key in [k for k in _models if k[1] == run_id]:
+            _models.pop(key, None)
+        st.db.audit(u.id, "run.delete", {"run": run_id, "kind": run["kind"]})
+        return {"ok": True}
+
     @app.get("/api/runs")
     def list_runs(u: UserDep) -> list[dict]:
         return st.db.list_runs(None if u.is_admin else u.id)

@@ -23,6 +23,8 @@ dependencies = [
     "lightgbm>=4.5",
     "umap-learn>=0.5.7",
     "optuna>=4.0",
+    "onnx>=1.23.2",
+    "onnxscript>=0.7.2",
 ]
 
 [project.scripts]

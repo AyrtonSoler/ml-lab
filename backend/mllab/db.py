@@ -132,6 +132,10 @@ class Database:
             row = c.execute("SELECT * FROM runs WHERE id = ?", (run_id,)).fetchone()
         return _run_row(row) if row else None
 
+    def delete_run(self, run_id: str) -> None:
+        with self.connect() as c:
+            c.execute("DELETE FROM runs WHERE id = ?", (run_id,))
+
     def list_runs(self, owner_id: int | None, limit: int = 100) -> list[dict]:
         q = "SELECT r.*, u.username AS owner FROM runs r JOIN users u ON u.id = r.owner_id"
         args: tuple = ()

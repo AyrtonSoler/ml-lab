@@ -231,6 +231,10 @@ export const api = {
   nnInfer: (body: { graph: NetGraph; dataset: string; recipe?: Record<string, unknown>; batch_size?: number; optimizer?: string }) =>
     request<InferResult>('POST', '/api/nn/infer', body),
   metrics: (run: string) => request<{ columns: Record<string, (number | null)[]> }>('GET', `/api/runs/${run}/metrics`),
+  exportUrl: (run: string, format: 'onnx' | 'pt2') => `/api/runs/${run}/export?format=${format}`,
+  reportUrl: (run: string) => `/api/runs/${run}/report.html`,
+  exportFormats: () => request<{ onnx: boolean; pt2: boolean }>('GET', '/api/export/formats'),
+  deleteRun: (run: string) => request('DELETE', `/api/runs/${run}`),
   checkpointUrl: (run: string, which: 'best' | 'last' | 'model' = 'best') => `/api/runs/${run}/checkpoint?which=${which}`,
   control: (run: string, cmd: 'pause' | 'resume' | 'stop' | 'set', params?: Record<string, number>) =>
     request('POST', `/api/runs/${run}/control`, { cmd, params: params ?? {} }),

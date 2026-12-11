@@ -5,6 +5,7 @@ import { ACTIVE, useRuns } from '../useRun'
 import { LiveChart, type Series } from './LiveChart'
 import { Pixels } from './NetViews'
 import { classColor } from './palette'
+import { RunActions } from './RunActions'
 import { SchemaForm, schemaDefaults } from './SchemaForm'
 
 interface LatentMsg { step: number; x: number[]; y: number[]; label: number[]; classes: string[] | null; bounds: number[][] }
@@ -90,6 +91,7 @@ export function LatentDemo({ user }: { user: User }) {
               <span className="muted small">{run.device}</span>
               <div className="spacer" />
               {ACTIVE.has(run.status) && <button className="small danger" onClick={() => api.control(run.id, 'stop')}>■ Detener</button>}
+              <RunActions run={run} onDeleted={() => { R.select(null); R.refreshRuns() }} />
             </div>
             {R.notice && <div className="card warn small">{R.notice}</div>}
             {run.status === 'failed' && <div className="card error">{String(run.summary?.error ?? R.error ?? 'falló')}</div>}

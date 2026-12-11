@@ -3,6 +3,7 @@ import { api, type JsonSchemaProp, type User } from '../api'
 import { describeError } from '../pages/Nets'
 import { ACTIVE, useRuns } from '../useRun'
 import { LiveChart, type Series } from './LiveChart'
+import { RunActions } from './RunActions'
 import { SchemaForm, schemaDefaults } from './SchemaForm'
 
 /* ---------------------------------------------------------------------------------------------- types */
@@ -135,6 +136,7 @@ export function RLDemo({ user }: { user: User }) {
                   : <button className="small" onClick={() => api.control(run.id, 'pause')}>⏸ Pausar</button>}
                 <button className="small danger" onClick={() => api.control(run.id, 'stop')}>■ Detener</button>
               </>}
+              <RunActions run={run} onDeleted={() => { R.select(null); R.refreshRuns() }} />
             </div>
             {run.status === 'failed' && <div className="card error">{String(run.summary?.error ?? R.error ?? 'falló')}</div>}
             {R.series.length > 0 && <div className="card"><LiveChart title={run.config.algo === 'neuro' ? 'Puntaje por generación' : 'Recompensa por partida (promedio de las últimas)'}

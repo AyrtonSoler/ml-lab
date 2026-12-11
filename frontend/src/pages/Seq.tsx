@@ -7,6 +7,7 @@ import { CompareView } from '../components/CompareView'
 import { EvalReport } from '../components/EvalReport'
 import { fmtParams } from '../components/LayerEditor'
 import { LiveChart, type Series } from '../components/LiveChart'
+import { RunActions } from '../components/RunActions'
 import { SchemaForm, schemaDefaults } from '../components/SchemaForm'
 import {
   AttentionView, EmbeddingView, ForecastView, GeneratePanel, HiddenView,
@@ -377,6 +378,7 @@ export function Seq({ user }: { user: User }) {
                         <a className="button small ghost" href={api.checkpointUrl(run.id)} download>⬇ Pesos</a>
                       </>
                     )}
+                    <RunActions run={run} onDeleted={() => { setSelected(null); refreshRuns() }} />
                   </>
                 )}
               </div>

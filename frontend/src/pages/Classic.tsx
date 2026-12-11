@@ -6,6 +6,7 @@ import {
 import { ClassicView, type BoundaryMsg, type ClustersMsg, type EmbeddingMsg, type OverlayMsg, type PointsMsg } from '../components/ClassicView'
 import { EvalReport } from '../components/EvalReport'
 import { LiveChart, type Series } from '../components/LiveChart'
+import { RunActions } from '../components/RunActions'
 import { SchemaForm, schemaDefaults } from '../components/SchemaForm'
 import { TreeView, type TreeMsg } from '../components/TreeView'
 
@@ -259,6 +260,7 @@ export function Classic({ user }: { user: User }) {
                     <button className="small danger" onClick={() => api.control(run.id, 'stop').catch((e) => setError(describeError(e)))}>■ Detener</button>
                   </>
                 )}
+                <RunActions run={run} onDeleted={() => { setSelected(null); refreshRuns() }} />
               </div>
               {run.status === 'failed' && <div className="card error">{String(run.summary?.error ?? error ?? 'falló')}</div>}
               {logs.length > 0 && ACTIVE.has(run.status) && <div className="card small muted">{logs[logs.length - 1]}</div>}
