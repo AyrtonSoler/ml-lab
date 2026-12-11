@@ -7,6 +7,7 @@ job runs in its own process, so a job only ever loads the runtime its algorithm 
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Literal
@@ -529,13 +530,20 @@ def run_lightgbm(ctx: Ctx) -> Result:
 
         return predict, proba
 
+    # Predicting with the booster *while it trains* makes LightGBM rebuild its prediction state, which costs about
+    # as much as a boosting round on wide data (MNIST: 0.08 s/round -> 1.1 s/round). Live predictions (scores and
+    # frames) are therefore limited to ~20 per run and at most one every 1.5 s; the loss curves come for free.
+    last = {"it": 0, "t": 0.0}
+
     def live(env):
         it = env.iteration + 1
         vals = {f"{d}_{m}": float(v) for d, m, v, *_ in env.evaluation_result_list}
-        if it % max(1, p.n_estimators // 100) == 0 or it == p.n_estimators:
+        now = time.monotonic()
+        if it == p.n_estimators or (it - last["it"] >= max(1, p.n_estimators // 20) and now - last["t"] >= 1.5):
+            last.update(it=it, t=now)
             pr, pb = predictors(env.model, it)
             vals.update(_scores(ctx, pr))
-            ctx.frame(it, pr, pb if ctx.classification else None, label=f"ronda {it}")
+            ctx.frame(it, pr, pb if ctx.classification else None, force=True, label=f"ronda {it}")
         ctx.metric(it, **vals)
         ctx.step(force_wait=it % max(1, p.n_estimators // 100) == 0)
 
