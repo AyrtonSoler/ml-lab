@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, type Availability, type Run, type User } from '../api'
+import { DescentArt, NetworkArt, PoleArt } from '../components/landing/Illustrations'
+import { HeroNet } from '../components/landing/HeroNet'
 import { go, openRun } from '../nav'
 
 const KIND: Record<string, string> = {
@@ -54,34 +56,45 @@ export function Home({ user }: { user: User }) {
 
   return (
     <div className="home">
-      <section className="intro">
-        <h1>ML Lab</h1>
-        <p>Build and train machine learning models on this computer, and see what goes on inside them while
-          they learn.</p>
+      <section className="hero">
+        <div className="hero-text reveal">
+          <h1>Watch models learn.</h1>
+          <p>Train neural networks and classic models on this computer's GPU, and see what changes inside them at
+            every step.</p>
+          <div className="hero-actions">
+            <a className="button primary" href="#/learn">Start with the basics</a>
+            <a className="button ghost" href="#/play">Open the playground</a>
+          </div>
+        </div>
+        <div className="reveal delay-1"><HeroNet /></div>
       </section>
 
       {avail && !avail.you_can_train && (
         <p className="notice">Training is paused for guests right now because the owner is using the computer.
-          You can still read, explore your past runs and use the Learn section.</p>
+          You can still read, look at your past runs and use the Learn section.</p>
       )}
 
       <section className="paths">
-        <a className="path" href="#/learn">
+        <a className="path reveal" href="#/learn">
+          <DescentArt />
           <h2>Learn</h2>
-          <p>How models learn, with figures you can move. Starts with gradient descent.</p>
+          <p>How models learn, explained with figures you can change. Starts with gradient descent.</p>
         </a>
-        <a className="path" href="#/play">
+        <a className="path reveal delay-1" href="#/play">
+          <PoleArt />
           <h2>Playground</h2>
-          <p>Ready-made demos. Watch a network learn a spiral, or an agent learn a game.</p>
+          <p>Ready-made demos: agents learning games, a digit classifier you can draw for, a map of what an
+            autoencoder learned.</p>
         </a>
-        <a className="path" href="#/experiment">
+        <a className="path reveal delay-2" href="#/experiment">
+          <NetworkArt />
           <h2>Experiment</h2>
-          <p>Train classic models, neural networks and sequence models on your own data.</p>
+          <p>Classic ML, neural networks and sequence models on your own data, with every setting exposed.</p>
         </a>
       </section>
 
       {runs && runs.length > 0 && (
-        <section className="recent">
+        <section className="recent reveal">
           <h2>Your recent runs</h2>
           <ul>
             {runs.map((r) => (
@@ -99,8 +112,8 @@ export function Home({ user }: { user: User }) {
         </section>
       )}
       {runs && runs.length === 0 && (
-        <p className="muted">No runs yet. <button className="link inline" onClick={() => go('play/2d')}>Train a 2D network</button> to
-          see one in about ten seconds.</p>
+        <p className="muted first-run">Nothing trained yet. A <button className="link inline" onClick={() => go('play/2d')}>2D network</button> takes
+          about ten seconds and shows the whole loop.</p>
       )}
     </div>
   )
