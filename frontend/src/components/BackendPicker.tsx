@@ -37,17 +37,17 @@ export function BackendPicker() {
 
   return (
     <div className="backend-picker">
-      <span className="muted small">Backend</span>
+      <span className="muted small">Server</span>
       <select value={location.origin} onChange={(e) => {
         if (e.target.value === '+') setAdding(true)
         else if (e.target.value !== location.origin) location.assign(e.target.value)
       }}>
         {list.map((o) => <option key={o} value={o}>{o.replace(/^https?:\/\//, '')}</option>)}
-        <option value="+">+ agregar…</option>
+        <option value="+">+ Add…</option>
       </select>
       {adding && (
         <span className="inline-form">
-          <input placeholder="https://host:puerto" value={url} onChange={(e) => setUrl(e.target.value)}
+          <input placeholder="https://host:port" value={url} onChange={(e) => setUrl(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && add()} autoFocus />
           <button className="small" onClick={add}>OK</button>
           <button className="small ghost" onClick={() => setAdding(false)}>×</button>

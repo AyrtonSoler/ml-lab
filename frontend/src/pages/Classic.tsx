@@ -3,6 +3,7 @@ import {
   api, ApiError, LiveSocket, type Availability, type ClassicAlgo, type DatasetDetail, type DatasetRow, type Run,
   type ServerMsg, type User,
 } from '../api'
+import { useOpenRun } from '../nav'
 import { ClassicView, type BoundaryMsg, type ClustersMsg, type EmbeddingMsg, type OverlayMsg, type PointsMsg } from '../components/ClassicView'
 import { EvalReport } from '../components/EvalReport'
 import { LiveChart, type Series } from '../components/LiveChart'
@@ -117,6 +118,8 @@ export function Classic({ user }: { user: User }) {
       setLogs((l) => [...l.slice(-30), m.text])
     }
   }), [socket, refreshRuns, fetchReport])
+
+  useOpenRun(['classic'], (id) => { void select(id) })
 
   function select(runId: string) {
     if (selected) socket.unsubscribe(selected)

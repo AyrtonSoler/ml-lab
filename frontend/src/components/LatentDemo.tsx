@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, type DatasetRow, type JsonSchemaProp, type User } from '../api'
+import { useOpenRun } from '../nav'
 import { describeError } from '../pages/Nets'
 import { ACTIVE, useRuns } from '../useRun'
 import { LiveChart, type Series } from './LiveChart'
@@ -25,6 +26,7 @@ function seriesFor(keys: string[]): Series[] {
 export function LatentDemo({ user }: { user: User }) {
   const channels = useMemo(() => ['latent', 'recon', 'manifold'], [])
   const R = useRuns(['vae'], channels, seriesFor)
+  useOpenRun(['vae'], (id) => { void R.select(id) })
   const [datasets, setDatasets] = useState<DatasetRow[]>([])
   const [schema, setSchema] = useState<Record<string, JsonSchemaProp> | null>(null)
   const [cfg, setCfg] = useState<Record<string, unknown>>({})

@@ -3,6 +3,7 @@ import {
   api, ApiError, LiveSocket, type Availability, type DatasetDetail, type DatasetRow, type InferResult, type JsonSchemaProp,
   type NetGraph, type Run, type ServerMsg, type User,
 } from '../api'
+import { useOpenRun } from '../nav'
 import { ClassicView, type BoundaryMsg, type PointsMsg } from '../components/ClassicView'
 import { CompareView } from '../components/CompareView'
 import { EvalReport } from '../components/EvalReport'
@@ -159,6 +160,8 @@ export function Nets({ user }: { user: User }) {
       setLogs((l) => [...l.slice(-30), m.text])
     }
   }), [socket, refreshRuns, fetchReport])
+
+  useOpenRun(['nn', 'nn_search'], (id) => { void select(id) })
 
   async function select(runId: string) {
     if (selected) socket.unsubscribe(selected)

@@ -3,6 +3,7 @@ import {
   api, LiveSocket, type Availability, type DatasetDetail, type DatasetRow, type JsonSchemaProp, type Run, type SeqInfer,
   type ServerMsg, type User,
 } from '../api'
+import { useOpenRun } from '../nav'
 import { CompareView } from '../components/CompareView'
 import { EvalReport } from '../components/EvalReport'
 import { fmtParams } from '../components/LayerEditor'
@@ -187,6 +188,8 @@ export function Seq({ user }: { user: User }) {
       setLogs((l) => [...l.slice(-30), m.text])
     }
   }), [socket, refreshRuns, fetchReport])
+
+  useOpenRun(['seq'], (id) => { void select(id) })
 
   async function select(runId: string) {
     if (selected) socket.unsubscribe(selected)

@@ -1,22 +1,54 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { api, type Devices, type User } from './api'
 import { BackendPicker } from './components/BackendPicker'
+import { BoundaryPlayground } from './components/BoundaryPlayground'
+import { DrawDemo } from './components/DrawDemo'
+import { LatentDemo } from './components/LatentDemo'
+import { RLDemo } from './components/RLDemo'
+import { go, useRoute, type Section } from './nav'
+import { Admin } from './pages/Admin'
 import { Classic } from './pages/Classic'
+import { Datasets } from './pages/Datasets'
+import { Home } from './pages/Home'
+import { Lab } from './pages/Lab'
+import { Learn } from './pages/Learn'
+import { Login } from './pages/Login'
 import { Nets } from './pages/Nets'
 import { Seq } from './pages/Seq'
-import { Demos } from './pages/Demos'
-import { Datasets } from './pages/Datasets'
-import { Lab } from './pages/Lab'
-import { Login } from './pages/Login'
-import { Admin } from './pages/Admin'
+import { useTheme } from './theme'
 
-type Page = 'train' | 'classic' | 'nets' | 'seq' | 'demos' | 'datasets' | 'admin'
+interface SubPage { key: string; name: string; hint: string }
+
+const SUBPAGES: Partial<Record<Section, SubPage[]>> = {
+  play: [
+    { key: '2d', name: '2D network', hint: 'A small network learns to separate points on a plane.' },
+    { key: 'games', name: 'Games', hint: 'An agent learns a game by playing it.' },
+    { key: 'draw', name: 'Draw', hint: 'Draw a digit and see what an image classifier looks at.' },
+    { key: 'latent', name: 'Latent space', hint: 'An autoencoder places images on a plane you can explore.' },
+    { key: 'boundaries', name: 'Boundaries', hint: 'Several classic models on the same points, side by side.' },
+  ],
+  experiment: [
+    { key: 'classic', name: 'Classic ML', hint: 'Linear models, trees, ensembles, SVM, clustering and projections.' },
+    { key: 'nets', name: 'Neural networks', hint: 'Dense and convolutional networks, built layer by layer.' },
+    { key: 'seq', name: 'Sequences', hint: 'RNN, LSTM, GRU and transformers for text and time series.' },
+  ],
+}
+
+const SECTIONS: { key: Section; name: string; admin?: boolean }[] = [
+  { key: 'home', name: 'Home' },
+  { key: 'learn', name: 'Learn' },
+  { key: 'play', name: 'Playground' },
+  { key: 'experiment', name: 'Experiment' },
+  { key: 'data', name: 'Data' },
+  { key: 'admin', name: 'Admin', admin: true },
+]
 
 export default function App() {
   const [user, setUser] = useState<User | null | undefined>(undefined)
-  const [page, setPage] = useState<Page>('train')
   const [devices, setDevices] = useState<Devices | null>(null)
   const [trainDataset, setTrainDataset] = useState<string | null>(null)
+  const route = useRoute()
+  useTheme() // re-render everything when the OS switches between light and dark
 
   useEffect(() => {
     api.me().then(setUser).catch(() => setUser(null))
@@ -26,48 +58,58 @@ export default function App() {
     if (user) api.devices().then(setDevices).catch(() => {})
   }, [user])
 
-  if (user === undefined) return <div className="empty muted">Cargando…</div>
-  if (!user) return <><Login onLogin={setUser} /><footer><BackendPicker /></footer></>
+  // Pages mount on their first visit and then stay mounted, so a running job keeps streaming in the background.
+  const here = `${route.section}/${route.page}`
+  const [seen, setSeen] = useState<Set<string>>(new Set())
+  useEffect(() => { setSeen((s) => (s.has(here) ? s : new Set(s).add(here))) }, [here])
+
+  if (user === undefined) return <div className="empty muted">Loading…</div>
+  if (!user) return <Login onLogin={setUser} />
+
+  const keep = (path: string, node: ReactNode) =>
+    (seen.has(path) || here === path) && <div key={path} hidden={here !== path}>{node}</div>
+  const subs = SUBPAGES[route.section]
+  const sub = subs?.find((p) => p.key === route.page)
 
   return (
     <div className="app">
-      <header>
-        <h1><img src="/favicon.svg" alt="" width={22} /> ML Lab</h1>
-        <nav className="tabs nav">
-          <button className={page === 'train' ? 'tab active' : 'tab'} onClick={() => setPage('train')}>Red 2D</button>
-          <button className={page === 'classic' ? 'tab active' : 'tab'} onClick={() => setPage('classic')}>Clásico</button>
-          <button className={page === 'nets' ? 'tab active' : 'tab'} onClick={() => setPage('nets')}>Redes</button>
-          <button className={page === 'seq' ? 'tab active' : 'tab'} onClick={() => setPage('seq')}>Secuencias</button>
-          <button className={page === 'demos' ? 'tab active' : 'tab'} onClick={() => setPage('demos')}>Demos</button>
-          <button className={page === 'datasets' ? 'tab active' : 'tab'} onClick={() => setPage('datasets')}>Datasets</button>
-          {user.role === 'admin' && <button className={page === 'admin' ? 'tab active' : 'tab'} onClick={() => setPage('admin')}>Admin</button>}
+      <header className="topbar">
+        <a className="brand" href="#/home"><img src="/favicon.svg" alt="" width={20} /> ML Lab</a>
+        <nav className="sections" aria-label="Sections">
+          {SECTIONS.filter((s) => !s.admin || user.role === 'admin').map((s) => (
+            <a key={s.key} href={`#/${s.key}`} className={route.section === s.key ? 'active' : ''}
+              aria-current={route.section === s.key ? 'page' : undefined}>{s.name}</a>
+          ))}
         </nav>
-        <DeviceBadge devices={devices} />
         <div className="spacer" />
-        <span className="muted">{user.username}{user.role === 'admin' ? ' · admin' : ''}</span>
-        <button className="ghost small" onClick={async () => { await api.logout(); setUser(null) }}>Salir</button>
+        <DeviceBadge devices={devices} />
+        <UserMenu user={user} onLogout={async () => { await api.logout(); setUser(null) }} />
       </header>
-      {/* Both pages stay mounted so live training keeps streaming while browsing datasets. */}
-      <div hidden={page !== 'train'}>
-        <Lab user={user} devices={devices} dataset={trainDataset} onDatasetChange={setTrainDataset} />
-      </div>
-      <div hidden={page !== 'classic'}>
-        <Classic user={user} />
-      </div>
-      <div hidden={page !== 'nets'}>
-        <Nets user={user} />
-      </div>
-      <div hidden={page !== 'seq'}>
-        <Seq user={user} />
-      </div>
-      <div hidden={page !== 'demos'}>
-        <Demos user={user} />
-      </div>
-      <div hidden={page !== 'datasets'}>
-        <Datasets user={user} onTrain={(id) => { setTrainDataset(id); setPage('train') }} />
-      </div>
-      {page === 'admin' && user.role === 'admin' && <Admin />}
-      <footer><BackendPicker /></footer>
+
+      {subs && (
+        <div className="subbar">
+          <nav aria-label={SECTIONS.find((s) => s.key === route.section)?.name}>
+            {subs.map((p) => (
+              <a key={p.key} href={`#/${route.section}/${p.key}`} className={route.page === p.key ? 'active' : ''}
+                aria-current={route.page === p.key ? 'page' : undefined}>{p.name}</a>
+            ))}
+          </nav>
+          {sub && <span className="muted small">{sub.hint}</span>}
+        </div>
+      )}
+
+      {keep('home/', <Home user={user} />)}
+      {route.section === 'learn' && <Learn topic={route.page} />}
+      {keep('play/2d', <Lab user={user} devices={devices} dataset={trainDataset} onDatasetChange={setTrainDataset} />)}
+      {keep('play/games', <RLDemo user={user} />)}
+      {keep('play/draw', <DrawDemo />)}
+      {keep('play/latent', <LatentDemo user={user} />)}
+      {keep('play/boundaries', <BoundaryPlayground />)}
+      {keep('experiment/classic', <Classic user={user} />)}
+      {keep('experiment/nets', <Nets user={user} />)}
+      {keep('experiment/seq', <Seq user={user} />)}
+      {keep('data/', <Datasets user={user} onTrain={(id) => { setTrainDataset(id); go('play/2d') }} />)}
+      {route.section === 'admin' && user.role === 'admin' && <Admin />}
     </div>
   )
 }
@@ -75,11 +117,24 @@ export default function App() {
 function DeviceBadge({ devices }: { devices: Devices | null }) {
   if (!devices) return null
   const gpu = devices.gpus[0]
+  const mem = gpu?.memory_used_mib !== undefined
+    ? ` · ${(gpu.memory_used_mib / 1024).toFixed(1)} of ${(gpu.memory_total_mib / 1024).toFixed(0)} GB in use` : ''
   return (
-    <span className="badge" title={`${devices.platform} · Python ${devices.python} · torch ${devices.torch}`}>
+    <span className="badge" title={`${gpu ? `${gpu.name}${mem} · ` : ''}${devices.platform} · torch ${devices.torch}`}>
       {devices.default.toUpperCase()}
-      {gpu ? ` · ${gpu.name}` : ''}
-      {gpu?.memory_used_mib !== undefined ? ` · ${(gpu.memory_used_mib / 1024).toFixed(1)}/${(gpu.memory_total_mib / 1024).toFixed(0)} GB` : ''}
     </span>
+  )
+}
+
+function UserMenu({ user, onLogout }: { user: User; onLogout: () => void }) {
+  return (
+    <details className="usermenu">
+      <summary>{user.username}</summary>
+      <div className="menu card">
+        <p className="muted small">{user.role === 'admin' ? 'Administrator' : 'Guest'}</p>
+        <BackendPicker />
+        <button className="ghost small" onClick={onLogout}>Sign out</button>
+      </div>
+    </details>
   )
 }

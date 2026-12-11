@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, ApiError, LiveSocket, type Availability, type DatasetRow, type Devices, type Run, type ServerMsg, type User } from '../api'
+import { useOpenRun } from '../nav'
 import { BoundaryView, type Boundary, type Dataset } from '../components/BoundaryView'
 import { LiveChart, type Series } from '../components/LiveChart'
 import { NetworkView, WeightHistograms, type Activations, type Weights } from '../components/NetworkView'
@@ -85,6 +86,8 @@ export function Lab({ user, devices, dataset, onDatasetChange }: {
       else if (m.channel === 'activations') setActivations(m.data)
     }
   }), [socket, refreshRuns, refreshAvail])
+
+  useOpenRun(['toy_mlp'], (id) => { void select(id) })
 
   function select(runId: string) {
     if (selected) socket.unsubscribe(selected)

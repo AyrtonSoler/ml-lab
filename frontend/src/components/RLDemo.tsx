@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, type JsonSchemaProp, type User } from '../api'
+import { useOpenRun } from '../nav'
 import { describeError } from '../pages/Nets'
 import { ACTIVE, useRuns } from '../useRun'
 import { LiveChart, type Series } from './LiveChart'
@@ -47,6 +48,7 @@ function seriesFor(keys: string[]): Series[] {
 export function RLDemo({ user }: { user: User }) {
   const channels = useMemo(() => ['episode', 'population'], [])
   const R = useRuns(['rl'], channels, seriesFor)
+  useOpenRun(['rl'], (id) => { void R.select(id) })
   const [schema, setSchema] = useState<Record<string, JsonSchemaProp> | null>(null)
   const [cfg, setCfg] = useState<Record<string, unknown>>({})
   const [hiddenText, setHiddenText] = useState('64, 64')
