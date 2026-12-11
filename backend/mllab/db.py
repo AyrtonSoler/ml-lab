@@ -38,6 +38,19 @@ CREATE TABLE IF NOT EXISTS runs (
     summary     TEXT
 );
 CREATE INDEX IF NOT EXISTS runs_owner ON runs(owner_id, created_at);
+CREATE TABLE IF NOT EXISTS datasets (
+    id          TEXT PRIMARY KEY,
+    owner_id    INTEGER REFERENCES users(id) ON DELETE CASCADE,  -- NULL = built-in, visible to everyone
+    name        TEXT NOT NULL,
+    kind        TEXT NOT NULL CHECK (kind IN ('tabular', 'image')),
+    source      TEXT NOT NULL,
+    rows        INTEGER NOT NULL,
+    cols        INTEGER NOT NULL,
+    size_bytes  INTEGER NOT NULL,
+    meta        TEXT NOT NULL,
+    created_at  REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS datasets_owner ON datasets(owner_id, created_at);
 CREATE TABLE IF NOT EXISTS audit (
     id          INTEGER PRIMARY KEY,
     ts          REAL NOT NULL,

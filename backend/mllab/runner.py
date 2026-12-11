@@ -26,7 +26,7 @@ CMD_QUEUE_MAX = 64
 _ctx = mp.get_context("spawn")
 
 
-def job_entry(run_id: str, kind: str, config: dict, device: str, run_dir: str, out_q, cmd_q) -> None:
+def job_entry(run_id: str, kind: str, config: dict, device: str, run_dir: str, inputs: dict, out_q, cmd_q) -> None:
     """Runs inside the child process."""
     from . import jobs
     from .telemetry import StopJob, Telemetry
@@ -35,7 +35,7 @@ def job_entry(run_id: str, kind: str, config: dict, device: str, run_dir: str, o
     try:
         cfg = jobs.validate(kind, config)
         tel.status("starting", device=device)
-        summary = jobs.load(kind).run(cfg, device, tel, Path(run_dir))
+        summary = jobs.load(kind).run(cfg, device, tel, Path(run_dir), inputs)
         tel.status("done", summary=summary)
     except StopJob:
         tel.status("stopped")
@@ -85,15 +85,18 @@ class JobManager:
             return self.jobs.get(run_id)
 
     # ------------------------------------------------------------------ lifecycle
-    def start(self, owner_id: int, owner_is_admin: bool, kind: str, config: dict, device: str) -> str:
+    def start(self, owner_id: int, owner_is_admin: bool, kind: str, config: dict, device: str,
+              build_inputs: Callable[[Path], dict] | None = None) -> str:
+        """build_inputs(run_dir) prepares server-resolved inputs (e.g. a dataset export) for the job."""
         run_id = uuid.uuid4().hex[:12]
         run_dir = self.runs_dir / run_id
         run_dir.mkdir(parents=True, exist_ok=True)
+        inputs = build_inputs(run_dir) if build_inputs else {}
         self.db.create_run(run_id, owner_id, kind, config, device)
         out_q = _ctx.Queue(OUT_QUEUE_MAX)
         cmd_q = _ctx.Queue(CMD_QUEUE_MAX)
         proc = _ctx.Process(target=job_entry, name=f"mllab-{run_id}", daemon=True,
-                            args=(run_id, kind, config, device, str(run_dir), out_q, cmd_q))
+                            args=(run_id, kind, config, device, str(run_dir), inputs, out_q, cmd_q))
         handle = JobHandle(run_id, owner_id, owner_is_admin, kind, device, proc, out_q, cmd_q)
         try:
             proc.start()

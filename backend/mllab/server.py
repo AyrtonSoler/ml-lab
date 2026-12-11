@@ -3,12 +3,14 @@
 
 import asyncio
 import contextlib
+import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Any, Literal
 from urllib.parse import urlsplit
 
-from fastapi import Depends, FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
+import numpy as np
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field, ValidationError
 
@@ -16,6 +18,10 @@ from . import devices, jobs
 from .auth import CSRF_HEADER, SESSION_COOKIE, Accounts, LoginThrottle, Session, User, csrf_ok
 from .availability import Availability
 from .config import Settings, get_settings
+from .datasets import DatasetStore, IngestError, Limits
+from .datasets.builtin import CATALOG as BUILTINS
+from .datasets.prepare import Recipe
+from .datasets.synthetic import DrawnSpec, SyntheticSpec, from_drawn, generate
 from .db import Database
 from .hub import Conn, Hub
 from .runner import JobManager
@@ -52,6 +58,22 @@ class ControlIn(BaseModel):
     params: dict[str, float] = {}
 
 
+class SyntheticIn(BaseModel):
+    model_config = {"extra": "forbid"}
+    name: str = Field(min_length=1, max_length=80)
+    spec: SyntheticSpec
+
+
+class DrawnIn(BaseModel):
+    model_config = {"extra": "forbid"}
+    name: str = Field(min_length=1, max_length=80)
+    spec: DrawnSpec
+
+
+class TargetIn(BaseModel):
+    target: str | None = Field(None, max_length=64)
+
+
 class State:
     """Process-wide singletons, built in the lifespan."""
 
@@ -63,6 +85,7 @@ class State:
     hub: Hub
     manager: JobManager
     system_paused: dict[str, str]  # run_id -> reason, jobs paused by the watcher (not by a user)
+    datasets: DatasetStore
 
 
 # ---------------------------------------------------------------------- app
@@ -83,6 +106,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         st.hub = Hub(lambda run_id, chans: st.manager.command(run_id, {"cmd": "subscribe", "channels": chans}))
         st.hub.loop = asyncio.get_running_loop()
         st.manager = JobManager(st.db, settings.runs_dir, st.hub.publish_threadsafe)
+        st.datasets = DatasetStore(
+            st.db, settings.datasets_dir, settings.cache_dir,
+            Limits(max_columns=settings.max_columns, image_max_side=settings.image_max_side,
+                   zip_max_files=settings.zip_max_files, zip_max_uncompressed=settings.zip_max_uncompressed_mb * 2**20),
+            settings.storage_mb_user * 2**20)
         watcher = asyncio.create_task(_watch_availability(st))
         try:
             yield
@@ -204,7 +232,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if len(st.manager.active(u.id)) >= limit:
             raise HTTPException(429, f"limit of {limit} simultaneous job(s) reached")
 
-        run_id = st.manager.start(u.id, u.is_admin, body.kind, cfg.model_dump(), device)
+        build_inputs = None
+        ds_id = getattr(cfg, "dataset", None)
+        if ds_id:
+            ds = st.datasets.get(u, ds_id)
+            if ds is None:
+                raise HTTPException(404, "dataset not found")
+            try:
+                x2, y2, n_cls = st.datasets.xy2d(ds)
+            except ValueError as e:
+                raise HTTPException(422, str(e)) from None
+
+            def build_inputs(run_dir: Path) -> dict:
+                path = run_dir / "input.npz"
+                np.savez(path, x=x2, y=y2)
+                return {"xy": str(path), "classes": n_cls}
+
+        run_id = st.manager.start(u.id, u.is_admin, body.kind, cfg.model_dump(), device, build_inputs)
         st.db.audit(u.id, "job.start", {"run": run_id, "kind": body.kind, "device": device})
         return {"run": run_id, "device": device}
 
@@ -237,6 +281,136 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if body.cmd in ("pause", "resume", "stop"):
             st.system_paused.pop(run_id, None)
         st.db.audit(u.id, f"job.{body.cmd}", {"run": run_id})
+        return {"ok": True}
+
+    # ------------------------------------------------------------------ datasets
+    def _ds(ds_id: str, u: User, write: bool = False) -> dict:
+        ds = st.datasets.get(u, ds_id[:40])
+        if ds is None:
+            raise HTTPException(404, "dataset not found")
+        if write and not (u.is_admin or ds["owner_id"] == u.id):
+            raise HTTPException(403, "solo el dueño puede modificar este dataset")
+        return ds
+
+    @app.get("/api/datasets")
+    def list_datasets(u: UserDep) -> dict:
+        return st.datasets.list(u)
+
+    @app.post("/api/datasets/upload", status_code=201)
+    async def upload_dataset(request: Request, u: UserDep,
+                             filename: Annotated[str, Query(min_length=1, max_length=200)],
+                             name: Annotated[str | None, Query(max_length=80)] = None) -> dict:
+        limit = (settings.max_upload_mb_admin if u.is_admin else settings.max_upload_mb_user) * 2**20
+        declared = request.headers.get("content-length")
+        if declared and declared.isdigit() and int(declared) > limit:
+            raise HTTPException(413, f"archivo demasiado grande (máximo {limit // 2**20} MB)")
+        tmp_dir = settings.cache_dir / "uploads"
+        tmp_dir.mkdir(parents=True, exist_ok=True)
+        tmp = tmp_dir / uuid.uuid4().hex
+        size = 0
+        try:
+            with open(tmp, "wb") as f:
+                async for chunk in request.stream():
+                    size += len(chunk)
+                    if size > limit:
+                        raise HTTPException(413, f"archivo demasiado grande (máximo {limit // 2**20} MB)")
+                    f.write(chunk)
+            if size == 0:
+                raise HTTPException(422, "archivo vacío")
+            try:
+                ds = await asyncio.to_thread(st.datasets.create_from_upload, u, tmp, filename, name)
+            except IngestError as e:
+                raise HTTPException(422, str(e)) from None
+        finally:
+            tmp.unlink(missing_ok=True)
+        st.db.audit(u.id, "dataset.upload", {"id": ds["id"], "bytes": size})
+        return ds
+
+    @app.post("/api/datasets/builtin/{key}", status_code=202)
+    def load_builtin(key: str, u: UserDep) -> dict:
+        b = BUILTINS.get(key)
+        if b is None:
+            raise HTTPException(404, "unknown built-in dataset")
+        if b.download_mb and not u.is_admin:
+            raise HTTPException(403, "solo el admin puede descargar datasets de internet")
+        status = st.datasets.start_builtin(key)
+        st.db.audit(u.id, "dataset.builtin", {"key": key})
+        return {"status": status}
+
+    @app.post("/api/datasets/synthetic", status_code=201)
+    def synthetic_dataset(body: SyntheticIn, u: UserDep) -> dict:
+        df = generate(body.spec)
+        target = "target" if "target" in df.columns else "label"
+        return st.datasets.create_from_frame(u, df, body.name, f"synthetic:{body.spec.generator}", target)
+
+    @app.post("/api/datasets/drawn", status_code=201)
+    def drawn_dataset(body: DrawnIn, u: UserDep) -> dict:
+        try:
+            df = from_drawn(body.spec)
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from None
+        return st.datasets.create_from_frame(u, df, body.name, "drawn", "label")
+
+    @app.get("/api/datasets/{ds_id}")
+    def get_dataset(ds_id: str, u: UserDep) -> dict:
+        ds = _ds(ds_id, u)
+        return {**ds, "profile": st.datasets.profile(ds)}
+
+    @app.get("/api/datasets/{ds_id}/rows")
+    def dataset_rows(ds_id: str, u: UserDep, offset: Annotated[int, Query(ge=0)] = 0,
+                     limit: Annotated[int, Query(ge=1, le=500)] = 100,
+                     sort: Annotated[str | None, Query(max_length=64)] = None, desc: bool = False) -> dict:
+        ds = _ds(ds_id, u)
+        if ds["kind"] != "tabular":
+            raise HTTPException(422, "no es un dataset tabular")
+        return st.datasets.rows(ds, offset, limit, sort, desc)
+
+    @app.get("/api/datasets/{ds_id}/scatter")
+    def dataset_scatter(ds_id: str, u: UserDep, x: Annotated[str, Query(max_length=64)],
+                        y: Annotated[str, Query(max_length=64)],
+                        color: Annotated[str | None, Query(max_length=64)] = None,
+                        max_points: Annotated[int, Query(ge=10, le=20_000)] = 5000) -> dict:
+        ds = _ds(ds_id, u)
+        try:
+            return st.datasets.scatter(ds, x, y, color, max_points)
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from None
+
+    @app.get("/api/datasets/{ds_id}/images")
+    def dataset_images(ds_id: str, u: UserDep, offset: Annotated[int, Query(ge=0)] = 0,
+                       limit: Annotated[int, Query(ge=1, le=400)] = 120,
+                       label: Annotated[int | None, Query(ge=0)] = None) -> dict:
+        ds = _ds(ds_id, u)
+        if ds["kind"] != "image":
+            raise HTTPException(422, "no es un dataset de imágenes")
+        return st.datasets.images(ds, offset, limit, label)
+
+    @app.post("/api/datasets/{ds_id}/target")
+    def dataset_target(ds_id: str, body: TargetIn, u: UserDep) -> dict:
+        ds = _ds(ds_id, u, write=True)
+        if ds["owner_id"] is None and not u.is_admin:
+            raise HTTPException(403, "solo el admin modifica datasets integrados")
+        try:
+            ds = st.datasets.set_target(ds, body.target)
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from None
+        return {**ds, "profile": st.datasets.profile(ds)}
+
+    @app.post("/api/datasets/{ds_id}/prepare")
+    def dataset_prepare(ds_id: str, recipe: Recipe, u: UserDep) -> dict:
+        ds = _ds(ds_id, u)
+        try:
+            return st.datasets.prepare(ds, recipe)
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from None
+
+    @app.delete("/api/datasets/{ds_id}")
+    def delete_dataset(ds_id: str, u: UserDep) -> dict:
+        ds = _ds(ds_id, u, write=True)
+        if ds["owner_id"] is None and not u.is_admin:
+            raise HTTPException(403, "solo el admin borra datasets integrados")
+        st.datasets.delete(ds["id"])
+        st.db.audit(u.id, "dataset.delete", {"id": ds["id"]})
         return {"ok": True}
 
     # ------------------------------------------------------------------ websocket

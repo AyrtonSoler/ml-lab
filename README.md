@@ -17,7 +17,7 @@ Navegador ──HTTP/WebSocket──▶ API (FastAPI) ──▶ 1 proceso por en
 | Fase | Contenido | Estado |
 |---|---|---|
 | F0 | Esqueleto: API, autenticación, runner por procesos, telemetría en vivo, MLP de prueba, despliegue en Windows | ✅ |
-| F1 | Datasets: carga, tabla, estadísticas, editor 2D | pendiente |
+| F1 | Datasets: carga (CSV/TSV/Parquet/NPZ/ZIP de imágenes), integrados (Iris, Wine, MNIST, CIFAR-10…), tabla virtualizada, perfil por columna, dispersión y correlaciones, editor 2D, recetas de preparación sin leakage | ✅ |
 | F2 | ML clásico (regresiones, KNN, KMeans, árboles, RF, XGBoost, SVM…) con pasos visibles | pendiente |
 | F3 | Constructor visual de redes (MLP/CNN), arbitraje de GPU | pendiente |
 | F4 | RNN/LSTM/GRU y mini-Transformer con mapas de atención | pendiente |
@@ -72,6 +72,9 @@ Pensado para compartirse con gente de confianza sin arriesgar la máquina que lo
   `HttpOnly` + `SameSite=Strict`; token CSRF en cada escritura; Origin verificado; límite de intentos de login.
 - **Sin ejecución de código del usuario:** solo se ejecutan trabajos del catálogo, con parámetros validados por un
   esquema estricto (`extra = forbid`, rangos acotados).
+- **Subidas seguras:** solo formatos de datos (CSV, TSV, Parquet, NPZ sin pickle, ZIP de imágenes que nunca se
+  extrae a disco), límite de tamaño aplicado mientras llega el archivo (413), cuota de espacio por usuario y
+  conversión a un formato canónico propio. Las descargas de internet (MNIST, CIFAR…) solo las inicia el admin.
 - **Aislamiento entre usuarios:** cada quien ve y controla solo sus runs; el admin ve todos.
 - **El dueño tiene prioridad.** Si el dueño usa la PC, hay un juego abierto o activó "No disponible", los invitados
   reciben *"El laboratorio no está disponible en este momento"* (HTTP 423) y sus trabajos en curso se pausan hasta

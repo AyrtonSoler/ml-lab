@@ -32,6 +32,8 @@ class Config(BaseModel):
     batch_size: int = Field(64, ge=1, le=5000)
     steps: int = Field(3000, ge=1, le=50_000)
     seed: int = Field(0, ge=0, le=2**31 - 1)
+    # Optional 2D dataset id (resolved and access-checked by the server); default: generated spirals.
+    dataset: str | None = Field(None, max_length=40, pattern=r"^[a-zA-Z0-9_-]+$")
 
 
 def spirals(n: int, k: int, noise: float, seed: int) -> tuple[np.ndarray, np.ndarray]:
@@ -47,13 +49,19 @@ def spirals(n: int, k: int, noise: float, seed: int) -> tuple[np.ndarray, np.nda
     return np.concatenate(xs).astype(np.float32), np.concatenate(ys).astype(np.int64)
 
 
-def run(cfg: Config, device: str, tel: Telemetry, run_dir: Path) -> dict:
+def run(cfg: Config, device: str, tel: Telemetry, run_dir: Path, inputs: dict | None = None) -> dict:
     import torch
     from torch import nn
 
     torch.manual_seed(cfg.seed)
-    x_np, y_np = spirals(cfg.points, cfg.classes, cfg.noise, cfg.seed)
-    tel.send("dataset", {"x": x_np.round(4).tolist(), "y": y_np.tolist(), "classes": cfg.classes,
+    if inputs and inputs.get("xy"):
+        with np.load(inputs["xy"], allow_pickle=False) as z:
+            x_np, y_np = z["x"].astype(np.float32), z["y"].astype(np.int64)
+        n_classes = int(inputs.get("classes") or int(y_np.max()) + 1)
+    else:
+        x_np, y_np = spirals(cfg.points, cfg.classes, cfg.noise, cfg.seed)
+        n_classes = cfg.classes
+    tel.send("dataset", {"x": x_np.round(4).tolist(), "y": y_np.tolist(), "classes": n_classes,
                          "extent": EXTENT})
 
     acts = {"relu": nn.ReLU, "tanh": nn.Tanh, "sigmoid": nn.Sigmoid, "gelu": nn.GELU, "leaky_relu": nn.LeakyReLU}
@@ -62,7 +70,7 @@ def run(cfg: Config, device: str, tel: Telemetry, run_dir: Path) -> dict:
     for h in cfg.hidden:
         layers += [nn.Linear(width, h), acts[cfg.activation]()]
         width = h
-    layers.append(nn.Linear(width, cfg.classes))
+    layers.append(nn.Linear(width, n_classes))
     model = nn.Sequential(*layers).to(device)
     linears = [m for m in model if isinstance(m, nn.Linear)]
 

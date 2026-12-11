@@ -1,0 +1,253 @@
+"""Turns untrusted uploads into the lab's canonical on-disk formats.
+
+Canonical formats (never pickle):
+  tabular -> data.parquet
+  image   -> images.npy (uint8, N×H×W×C) + labels.npy (int64) [+ split.npy (uint8: 0 train, 1 test)]
+
+Accepted uploads: .csv/.tsv/.txt (delimited text), .parquet, .npz (allow_pickle=False), .zip of images in one
+folder per class. Everything is parsed fully before being accepted; anything else is rejected.
+"""
+
+from __future__ import annotations
+
+import csv
+import io
+import re
+import zipfile
+from dataclasses import dataclass, field
+from pathlib import Path, PurePosixPath
+
+import numpy as np
+import pandas as pd
+
+ALLOWED_EXT = {".csv", ".tsv", ".txt", ".parquet", ".npz", ".zip"}
+IMAGE_EXT = {".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp"}
+NAME_RE = re.compile(r"[^\w .()-]+", re.UNICODE)
+
+
+class IngestError(ValueError):
+    """The upload is not acceptable; the message is safe to show to the user."""
+
+
+@dataclass
+class Limits:
+    max_columns: int = 2000
+    image_max_side: int = 64
+    zip_max_files: int = 60_000
+    zip_max_uncompressed: int = 2048 * 2**20
+
+
+@dataclass
+class Ingested:
+    kind: str  # tabular | image
+    rows: int
+    cols: int
+    meta: dict = field(default_factory=dict)
+
+
+def safe_name(name: str, fallback: str = "dataset") -> str:
+    stem = PurePosixPath(name.replace("\\", "/")).name
+    stem = NAME_RE.sub("_", stem).strip(" ._")[:80]
+    return stem or fallback
+
+
+def ingest_file(src: Path, original_name: str, out_dir: Path, limits: Limits) -> Ingested:
+    ext = Path(original_name).suffix.lower()
+    if ext not in ALLOWED_EXT:
+        raise IngestError(
+            f"formato no permitido ({ext or 'sin extensión'}); usa CSV, TSV, Parquet, NPZ o ZIP de imágenes")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    if ext in (".csv", ".tsv", ".txt"):
+        return _save_tabular(_read_delimited(src, ext), out_dir, limits)
+    if ext == ".parquet":
+        _check_magic(src, b"PAR1", "Parquet")
+        try:
+            df = pd.read_parquet(src)
+        except Exception as e:  # noqa: BLE001
+            raise IngestError(f"Parquet inválido: {type(e).__name__}") from None
+        return _save_tabular(df, out_dir, limits)
+    if ext == ".npz":
+        _check_magic(src, b"PK", "NPZ")
+        return _ingest_npz(src, out_dir, limits)
+    _check_magic(src, b"PK", "ZIP")
+    return _ingest_image_zip(src, out_dir, limits)
+
+
+# ---------------------------------------------------------------------- tabular
+def _check_magic(src: Path, magic: bytes, what: str) -> None:
+    with open(src, "rb") as f:
+        if f.read(len(magic)) != magic:
+            raise IngestError(f"el archivo no es un {what} válido")
+
+
+def _read_delimited(src: Path, ext: str) -> pd.DataFrame:
+    raw = src.read_bytes()[: 1 << 16]
+    if b"\x00" in raw:
+        raise IngestError("el archivo parece binario, no texto delimitado")
+    encoding = "utf-8"
+    try:
+        sample = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        encoding = "latin-1"
+        sample = raw.decode("latin-1")
+    if ext == ".tsv":
+        sep = "\t"
+    else:
+        try:
+            sep = csv.Sniffer().sniff("\n".join(sample.splitlines()[:50]), delimiters=",;\t|").delimiter
+        except csv.Error:
+            sep = ","
+    try:
+        return pd.read_csv(src, sep=sep, encoding="utf-8-sig" if encoding == "utf-8" else encoding,
+                           engine="c", low_memory=False, on_bad_lines="error")
+    except Exception as e:  # noqa: BLE001
+        raise IngestError(f"no se pudo leer el texto delimitado: {str(e)[:200]}") from None
+
+
+def _clean_columns(df: pd.DataFrame) -> pd.DataFrame:
+    seen: dict[str, int] = {}
+    cols = []
+    for i, c in enumerate(df.columns):
+        name = str(c).strip()[:64] or f"col_{i}"
+        if name in seen:
+            seen[name] += 1
+            name = f"{name}_{seen[name]}"
+        else:
+            seen[name] = 0
+        cols.append(name)
+    df.columns = cols
+    return df
+
+
+def _save_tabular(df: pd.DataFrame, out_dir: Path, limits: Limits) -> Ingested:
+    if df.shape[1] == 0 or df.shape[0] == 0:
+        raise IngestError("el dataset está vacío")
+    if df.shape[1] > limits.max_columns:
+        raise IngestError(f"demasiadas columnas ({df.shape[1]} > {limits.max_columns})")
+    df = _clean_columns(df)
+    # Object columns that are fully numeric-looking become numbers; the rest stay text (categorical).
+    for c in df.columns:
+        if df[c].dtype == object:
+            conv = pd.to_numeric(df[c], errors="coerce")
+            if conv.notna().sum() == df[c].notna().sum():
+                df[c] = conv
+            else:
+                df[c] = df[c].astype("string")
+    df = df.reset_index(drop=True)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    df.to_parquet(out_dir / "data.parquet", index=False)
+    return Ingested("tabular", int(df.shape[0]), int(df.shape[1]), {"target": guess_target(df)})
+
+
+def guess_target(df: pd.DataFrame) -> str | None:
+    for name in ("target", "label", "labels", "class", "y", "species", "clase", "etiqueta", "objetivo"):
+        for c in df.columns:
+            if c.lower() == name:
+                return c
+    return df.columns[-1] if df.shape[1] > 1 else None
+
+
+# ---------------------------------------------------------------------- npz
+def _ingest_npz(src: Path, out_dir: Path, limits: Limits) -> Ingested:
+    try:
+        with np.load(src, allow_pickle=False) as z:
+            keys = set(z.files)
+            xk = next((k for k in ("X", "x", "images", "data", "features") if k in keys), None)
+            yk = next((k for k in ("y", "labels", "label", "target", "targets") if k in keys), None)
+            if xk is None:
+                raise IngestError("el NPZ debe tener un arreglo X (o images/data/features)")
+            x = z[xk]
+            y = z[yk] if yk else None
+    except IngestError:
+        raise
+    except ValueError as e:
+        raise IngestError("el NPZ contiene objetos de Python (pickle); solo se aceptan arreglos numéricos") from e
+    except Exception as e:  # noqa: BLE001
+        raise IngestError(f"NPZ inválido: {type(e).__name__}") from None
+    if x.dtype == object or (y is not None and y.dtype == object):
+        raise IngestError("solo se aceptan arreglos numéricos")
+    if y is not None and len(y) != len(x):
+        raise IngestError(f"X tiene {len(x)} filas pero y tiene {len(y)}")
+
+    if x.ndim == 2:
+        df = pd.DataFrame(x, columns=[f"x{i}" for i in range(x.shape[1])])
+        if y is not None:
+            df["target"] = y
+        return _save_tabular(df, out_dir, limits)
+    if x.ndim in (3, 4):
+        if x.ndim == 3:
+            x = x[..., None]
+        if x.shape[-1] not in (1, 3) and x.shape[1] in (1, 3):  # N,C,H,W -> N,H,W,C
+            x = np.moveaxis(x, 1, -1)
+        if x.shape[-1] not in (1, 3):
+            raise IngestError("las imágenes deben tener 1 o 3 canales")
+        if x.dtype != np.uint8:
+            lo, hi = float(np.nanmin(x)), float(np.nanmax(x))
+            x = ((x - lo) / ((hi - lo) or 1) * 255).round().astype(np.uint8)
+        labels = (y if y is not None else np.zeros(len(x))).astype(np.int64)
+        return _save_images(x, labels, None, None, out_dir)
+    raise IngestError(f"forma de X no soportada: {x.shape}")
+
+
+# ---------------------------------------------------------------------- images
+def _save_images(x: np.ndarray, y: np.ndarray, classes: list[str] | None, split: np.ndarray | None,
+                 out_dir: Path) -> Ingested:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    np.save(out_dir / "images.npy", np.ascontiguousarray(x), allow_pickle=False)
+    np.save(out_dir / "labels.npy", y.astype(np.int64), allow_pickle=False)
+    if split is not None:
+        np.save(out_dir / "split.npy", split.astype(np.uint8), allow_pickle=False)
+    n_cls = int(y.max()) + 1 if len(y) else 0
+    meta = {"shape": list(x.shape[1:]), "classes": classes or [str(i) for i in range(n_cls)],
+            "predefined_split": split is not None}
+    return Ingested("image", int(x.shape[0]), int(np.prod(x.shape[1:])), meta)
+
+
+def _ingest_image_zip(src: Path, out_dir: Path, limits: Limits) -> Ingested:
+    from PIL import Image
+
+    Image.MAX_IMAGE_PIXELS = 50_000_000  # refuse decompression bombs
+    try:
+        zf = zipfile.ZipFile(src)
+    except zipfile.BadZipFile:
+        raise IngestError("ZIP inválido") from None
+    with zf:
+        members = [m for m in zf.infolist() if not m.is_dir()]
+        if len(members) > limits.zip_max_files:
+            raise IngestError(f"el ZIP tiene demasiados archivos ({len(members)} > {limits.zip_max_files})")
+        if sum(m.file_size for m in members) > limits.zip_max_uncompressed:
+            raise IngestError("el ZIP descomprimido es demasiado grande")
+        items: list[tuple[str, zipfile.ZipInfo]] = []
+        for m in members:
+            # Paths are only used as labels; nothing is ever extracted to disk.
+            parts = [p for p in PurePosixPath(m.filename.replace("\\", "/")).parts if p not in ("", ".", "..")]
+            if any(p.startswith(("__MACOSX", ".")) for p in parts):
+                continue
+            if PurePosixPath(parts[-1]).suffix.lower() not in IMAGE_EXT or len(parts) < 2:
+                continue
+            items.append((safe_name(parts[-2], "sin_clase"), m))
+        if not items:
+            raise IngestError("no se encontraron imágenes; el ZIP debe tener una carpeta por clase con imágenes dentro")
+        classes = sorted({c for c, _ in items})
+        index = {c: i for i, c in enumerate(classes)}
+
+        # Mode/size decided by the first image: grayscale stays 1 channel, anything else becomes RGB.
+        side = limits.image_max_side
+        first = Image.open(io.BytesIO(zf.read(items[0][1])))
+        mode = "L" if first.mode in ("L", "1", "I;16", "I") else "RGB"
+        w, h = first.size
+        scale = min(1.0, side / max(w, h))
+        size = (max(1, round(w * scale)), max(1, round(h * scale)))
+
+        xs = np.empty((len(items), size[1], size[0], 1 if mode == "L" else 3), dtype=np.uint8)
+        ys = np.empty(len(items), dtype=np.int64)
+        for i, (cls, m) in enumerate(items):
+            try:
+                with Image.open(io.BytesIO(zf.read(m))) as im:
+                    im = im.convert(mode).resize(size, Image.Resampling.BILINEAR)
+                    arr = np.asarray(im, dtype=np.uint8)
+            except Exception as e:  # noqa: BLE001
+                raise IngestError(f"imagen ilegible: {safe_name(m.filename)} ({type(e).__name__})") from None
+            xs[i] = arr[..., None] if mode == "L" else arr
+            ys[i] = index[cls]
+    return _save_images(xs, ys, classes, None, out_dir)

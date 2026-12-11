@@ -37,6 +37,53 @@ export interface Devices {
     temperature_c?: number }[]
 }
 
+export interface DatasetRow {
+  id: string
+  owner_id: number | null
+  owner?: string | null
+  name: string
+  kind: 'tabular' | 'image'
+  source: string
+  rows: number
+  cols: number
+  size_bytes: number
+  meta: { target?: string | null; classes?: string[]; shape?: number[]; predefined_split?: boolean; description?: string }
+  created_at: number
+}
+
+export interface BuiltinInfo {
+  key: string; id: string; name: string; kind: string; task: string; description: string
+  download_mb: number; status: string
+}
+
+export interface ColumnProfile {
+  name: string; kind: string; dtype: string; missing: number; unique: number
+  mean?: number; std?: number; min?: number; q25?: number; median?: number; q75?: number; max?: number
+  hist?: { counts: number[]; edges: number[] }
+  top?: { value: string; count: number }[]; others?: number
+}
+
+export interface Profile {
+  kind: 'tabular' | 'image'
+  rows: number
+  columns?: ColumnProfile[]
+  correlation?: { columns: string[]; matrix: (number | null)[][] } | null
+  target?: { name: string; task: string; classes?: { value: string; count: number }[] } | null
+  shape?: number[]
+  classes?: { value: string; count: number }[]
+  pixel_mean?: number[]
+  pixel_std?: number[]
+  split?: { train: number; test: number }
+}
+
+export type DatasetDetail = DatasetRow & { profile: Profile }
+
+export interface Recipe {
+  target?: string | null; features?: string[] | null; task?: string
+  val: number; test: number; stratify: boolean; seed: number; use_predefined_split: boolean
+  missing: string; scaling: string; encoding: string
+}
+
 export class ApiError extends Error {
   status: number
   detail: unknown
@@ -88,6 +135,42 @@ export const api = {
   runs: () => request<Run[]>('GET', '/api/runs'),
   startJob: (kind: string, config: Record<string, unknown>, device?: string) =>
     request<{ run: string; device: string }>('POST', '/api/jobs', { kind, config, device }),
+  datasets: () => request<{ datasets: DatasetRow[]; builtin: BuiltinInfo[]; usage_bytes: number; quota_bytes: number | null }>('GET', '/api/datasets'),
+  dataset: (id: string) => request<DatasetDetail>('GET', `/api/datasets/${id}`),
+  datasetRows: (id: string, offset: number, limit: number, sort?: string, desc?: boolean) =>
+    request<{ total: number; offset: number; columns: string[]; rows: unknown[][] }>('GET',
+      `/api/datasets/${id}/rows?${new URLSearchParams({ offset: String(offset), limit: String(limit), ...(sort ? { sort, desc: String(!!desc) } : {}) })}`),
+  scatter: (id: string, x: string, y: string, color?: string) =>
+    request<{ x: (number | null)[]; y: (number | null)[]; total: number;
+      color?: { kind: 'categorical'; categories: string[]; values: number[] } | { kind: 'continuous'; values: (number | null)[] } }>(
+      'GET', `/api/datasets/${id}/scatter?${new URLSearchParams({ x, y, ...(color ? { color } : {}) })}`),
+  images: (id: string, offset: number, limit: number, label?: number) =>
+    request<{ total: number; offset: number; shape: number[]; items: { index: number; label: number; pixels: string }[] }>(
+      'GET', `/api/datasets/${id}/images?${new URLSearchParams({ offset: String(offset), limit: String(limit), ...(label !== undefined ? { label: String(label) } : {}) })}`),
+  loadBuiltin: (key: string) => request<{ status: string }>('POST', `/api/datasets/builtin/${key}`),
+  synthetic: (name: string, spec: Record<string, unknown>) => request<DatasetRow>('POST', '/api/datasets/synthetic', { name, spec }),
+  drawn: (name: string, points: { x: number; y: number; label: number }[]) =>
+    request<DatasetRow>('POST', '/api/datasets/drawn', { name, spec: { points } }),
+  setTarget: (id: string, target: string | null) => request<DatasetDetail>('POST', `/api/datasets/${id}/target`, { target }),
+  prepare: (id: string, recipe: Recipe) => request<Record<string, any>>('POST', `/api/datasets/${id}/prepare`, recipe),
+  deleteDataset: (id: string) => request('DELETE', `/api/datasets/${id}`),
+  upload(file: File, onProgress: (frac: number) => void): Promise<DatasetRow> {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest()
+      xhr.open('POST', `/api/datasets/upload?${new URLSearchParams({ filename: file.name })}`)
+      xhr.setRequestHeader('content-type', 'application/octet-stream')
+      if (csrf) xhr.setRequestHeader('x-csrf-token', csrf)
+      xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total)
+      xhr.onload = () => {
+        let data: any = null
+        try { data = JSON.parse(xhr.responseText) } catch { /* not json */ }
+        if (xhr.status >= 200 && xhr.status < 300) resolve(data)
+        else reject(new ApiError(xhr.status, data?.detail ?? `HTTP ${xhr.status}`))
+      }
+      xhr.onerror = () => reject(new ApiError(0, 'error de red'))
+      xhr.send(file)
+    })
+  },
   control: (run: string, cmd: 'pause' | 'resume' | 'stop' | 'set', params?: Record<string, number>) =>
     request('POST', `/api/runs/${run}/control`, { cmd, params: params ?? {} }),
 }

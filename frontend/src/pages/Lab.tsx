@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { api, ApiError, LiveSocket, type Availability, type Devices, type Run, type ServerMsg, type User } from '../api'
+import { api, ApiError, LiveSocket, type Availability, type DatasetRow, type Devices, type Run, type ServerMsg, type User } from '../api'
 import { BoundaryView, type Boundary, type Dataset } from '../components/BoundaryView'
 import { LiveChart, type Series } from '../components/LiveChart'
 import { NetworkView, WeightHistograms, type Activations, type Weights } from '../components/NetworkView'
@@ -25,8 +25,10 @@ const DEFAULT_FORM: Form = {
 type Cols = { step: number[]; [k: string]: number[] }
 const emptyCols = (): Cols => ({ step: [], loss: [], acc: [] })
 
-export function Lab({ user, onLogout }: { user: User; onLogout: () => void }) {
-  const [devices, setDevices] = useState<Devices | null>(null)
+export function Lab({ user, devices, dataset, onDatasetChange }: {
+  user: User; devices: Devices | null; dataset: string | null; onDatasetChange: (id: string | null) => void
+}) {
+  const [datasets, setDatasets] = useState<DatasetRow[]>([])
   const [avail, setAvail] = useState<Availability | null>(null)
   const [runs, setRuns] = useState<Run[]>([])
   const [selected, setSelected] = useState<string | null>(null)
@@ -35,7 +37,7 @@ export function Lab({ user, onLogout }: { user: User; onLogout: () => void }) {
   const [notice, setNotice] = useState<string | null>(null)
   const [liveLr, setLiveLr] = useState<number | null>(null)
 
-  const [dataset, setDataset] = useState<Dataset | null>(null)
+  const [liveData, setLiveData] = useState<Dataset | null>(null)
   const [boundary, setBoundary] = useState<Boundary | null>(null)
   const [weights, setWeights] = useState<Weights | null>(null)
   const [activations, setActivations] = useState<Activations | null>(null)
@@ -51,12 +53,18 @@ export function Lab({ user, onLogout }: { user: User; onLogout: () => void }) {
   const refreshAvail = useCallback(() => api.availability().then(setAvail).catch(() => {}), [])
 
   useEffect(() => {
-    api.devices().then((d) => { setDevices(d); setForm((f) => ({ ...f, device: d.default })) })
     refreshRuns()
     refreshAvail()
     socket.connect()
     return () => socket.close()
   }, [socket, refreshRuns, refreshAvail])
+
+  useEffect(() => { if (devices) setForm((f) => ({ ...f, device: f.device || devices.default })) }, [devices])
+
+  // Tabular datasets the user can train the 2D playground on (the server checks compatibility).
+  useEffect(() => {
+    api.datasets().then((l) => setDatasets(l.datasets.filter((d) => d.kind === 'tabular'))).catch(() => {})
+  }, [dataset])
 
   useEffect(() => socket.on((m: ServerMsg) => {
     if (m.type === 'availability') { refreshAvail(); return }
@@ -71,7 +79,7 @@ export function Lab({ user, onLogout }: { user: User; onLogout: () => void }) {
       setLastPoint(m.points[m.points.length - 1])
       setVersion((v) => v + 1)
     } else if (m.type === 'channel') {
-      if (m.channel === 'dataset') setDataset(m.data)
+      if (m.channel === 'dataset') setLiveData(m.data)
       else if (m.channel === 'boundary') setBoundary(m.data)
       else if (m.channel === 'weights') setWeights(m.data)
       else if (m.channel === 'activations') setActivations(m.data)
@@ -82,7 +90,7 @@ export function Lab({ user, onLogout }: { user: User; onLogout: () => void }) {
     if (selected) socket.unsubscribe(selected)
     cols.current = emptyCols()
     setVersion((v) => v + 1)
-    setDataset(null); setBoundary(null); setWeights(null); setActivations(null); setLastPoint(null); setLiveLr(null)
+    setLiveData(null); setBoundary(null); setWeights(null); setActivations(null); setLastPoint(null); setLiveLr(null)
     setSelected(runId)
     socket.subscribe(runId, CHANNELS)
   }
@@ -94,6 +102,7 @@ export function Lab({ user, onLogout }: { user: User; onLogout: () => void }) {
       const { run } = await api.startJob('toy_mlp', {
         points: form.points, classes: form.classes, noise: form.noise, hidden, activation: form.activation,
         optimizer: form.optimizer, lr: form.lr, batch_size: form.batch_size, steps: form.steps,
+        ...(dataset ? { dataset } : {}),
       }, form.device || undefined)
       await refreshRuns()
       select(run)
@@ -118,14 +127,7 @@ export function Lab({ user, onLogout }: { user: User; onLogout: () => void }) {
     setForm((f) => ({ ...f, [k]: typeof DEFAULT_FORM[k] === 'number' ? Number(e.target.value) : e.target.value }))
 
   return (
-    <div className="app">
-      <header>
-        <h1><img src="/favicon.svg" alt="" width={22} /> ML Lab</h1>
-        <DeviceBadge devices={devices} />
-        <div className="spacer" />
-        <span className="muted">{user.username}{user.role === 'admin' ? ' · admin' : ''}</span>
-        <button className="ghost small" onClick={async () => { await api.logout(); socket.close(); onLogout() }}>Salir</button>
-      </header>
+    <div className="lab">
 
       {blocked && <div className="banner warn">⚠ {avail?.message ?? 'El laboratorio no está disponible en este momento'}</div>}
       {user.role === 'admin' && avail?.host && (avail.host.owner_active || avail.host.state && avail.host.state !== 'running') && (
@@ -139,11 +141,19 @@ export function Lab({ user, onLogout }: { user: User; onLogout: () => void }) {
       <main>
         <aside>
           <section className="card">
-            <h2>Nuevo entrenamiento · MLP en espirales</h2>
+            <h2>Nuevo entrenamiento · MLP 2D</h2>
+            <label>Datos
+              <select value={dataset ?? ''} onChange={(e) => onDatasetChange(e.target.value || null)}>
+                <option value="">Espirales generadas</option>
+                {datasets.map((d) => <option key={d.id} value={d.id}>{d.name} ({d.rows})</option>)}
+              </select>
+            </label>
             <div className="grid2">
-              <label>Puntos<input type="number" min={50} max={5000} value={form.points} onChange={set('points')} /></label>
-              <label>Clases<input type="number" min={2} max={5} value={form.classes} onChange={set('classes')} /></label>
-              <label>Ruido<input type="number" step={0.05} min={0} max={1} value={form.noise} onChange={set('noise')} /></label>
+              {!dataset && <>
+                <label>Puntos<input type="number" min={50} max={5000} value={form.points} onChange={set('points')} /></label>
+                <label>Clases<input type="number" min={2} max={5} value={form.classes} onChange={set('classes')} /></label>
+                <label>Ruido<input type="number" step={0.05} min={0} max={1} value={form.noise} onChange={set('noise')} /></label>
+              </>}
               <label>Capas ocultas<input value={form.hidden} onChange={set('hidden')} placeholder="16, 16" /></label>
               <label>Activación
                 <select value={form.activation} onChange={set('activation')}>
@@ -221,7 +231,7 @@ export function Lab({ user, onLogout }: { user: User; onLogout: () => void }) {
               )}
               <div className="card"><LiveChart title="Entrenamiento" series={LOSS_SERIES} data={cols.current} version={version} /></div>
               <div className="row">
-                <div className="card"><BoundaryView dataset={dataset} boundary={boundary} /></div>
+                <div className="card"><BoundaryView dataset={liveData} boundary={boundary} /></div>
                 <div className="card grow"><NetworkView weights={weights} activations={activations} /></div>
               </div>
               <div className="card"><h3>Distribución de pesos por capa</h3><WeightHistograms weights={weights} /></div>
@@ -230,18 +240,6 @@ export function Lab({ user, onLogout }: { user: User; onLogout: () => void }) {
         </section>
       </main>
     </div>
-  )
-}
-
-function DeviceBadge({ devices }: { devices: Devices | null }) {
-  if (!devices) return null
-  const gpu = devices.gpus[0]
-  return (
-    <span className="badge" title={`${devices.platform} · Python ${devices.python} · torch ${devices.torch}`}>
-      {devices.default.toUpperCase()}
-      {gpu ? ` · ${gpu.name}` : ''}
-      {gpu?.memory_used_mib !== undefined ? ` · ${(gpu.memory_used_mib / 1024).toFixed(1)}/${(gpu.memory_total_mib / 1024).toFixed(0)} GB` : ''}
-    </span>
   )
 }
 

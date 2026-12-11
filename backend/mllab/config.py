@@ -43,6 +43,15 @@ class Settings(BaseSettings):
     # Directory where GPU lease / flags are written for the supervisor (defaults to status.json's folder).
     supervisor_dir: Path | None = None
 
+    # Datasets
+    max_upload_mb_user: int = 100
+    max_upload_mb_admin: int = 2048
+    storage_mb_user: int = 1024  # total dataset storage per guest
+    image_max_side: int = 64  # uploaded images are downscaled to fit this box
+    zip_max_files: int = 60_000
+    zip_max_uncompressed_mb: int = 2048
+    max_columns: int = 2000
+
     # Jobs
     max_jobs_per_user: int = 1
     max_jobs_admin: int = 4
@@ -55,9 +64,17 @@ class Settings(BaseSettings):
     def runs_dir(self) -> Path:
         return self.data_dir / "runs"
 
+    @property
+    def datasets_dir(self) -> Path:
+        return self.data_dir / "datasets"
+
+    @property
+    def cache_dir(self) -> Path:
+        return self.data_dir / "cache"
+
     def ensure_dirs(self) -> None:
-        self.data_dir.mkdir(parents=True, exist_ok=True)
-        self.runs_dir.mkdir(parents=True, exist_ok=True)
+        for d in (self.data_dir, self.runs_dir, self.datasets_dir, self.cache_dir):
+            d.mkdir(parents=True, exist_ok=True)
 
 
 @lru_cache
