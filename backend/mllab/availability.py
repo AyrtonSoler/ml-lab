@@ -40,9 +40,19 @@ class Verdict:
 
 
 class Availability:
-    def __init__(self, status_path: Path | None, flag_dir: Path | None = None):
+    def __init__(self, status_path: Path | None, flag_dir: Path | None = None, fallback_dir: Path | None = None):
         self.status_path = status_path
-        self.flag_dir = flag_dir or (status_path.parent if status_path else None)
+        # Without a supervisor the switch still works: its flag then lives in the lab's own data folder.
+        self.flag_dir = flag_dir or (status_path.parent if status_path else None) or fallback_dir
+
+    def set_unavailable(self, on: bool) -> None:
+        if self.flag_dir is None:
+            raise RuntimeError("no folder for the availability flag")
+        flag = self.flag_dir / UNAVAILABLE_FLAG
+        if on:
+            flag.write_text("set from the ML Lab admin panel\n", encoding="utf-8")
+        else:
+            flag.unlink(missing_ok=True)
 
     def host(self) -> HostState:
         data: dict = {}

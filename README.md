@@ -23,6 +23,8 @@ Navegador ──HTTP/WebSocket──▶ API (FastAPI) ──▶ 1 proceso por en
 | F4 | Secuencias con RNN, LSTM, GRU y un Transformer tipo GPT: modelos de lenguaje por caracteres (con generación interactiva y probabilidad de cada carácter), pronóstico de series (contra el pronóstico ingenuo, a un paso y autoregresivo) e imágenes leídas fila por fila; vistas en vivo de la memoria (estados ocultos y compuertas), mapas de atención por capa y cabeza y embeddings de caracteres; datasets de texto | ✅ |
 | F5 | Demos «cómo piensa»: agentes que aprenden a jugar (carro y péndulo, serpiente y un juego propio) con DQN, PPO o neuroevolución, viendo la partida, lo que perciben, sus neuronas y el valor de cada acción; dibujar o usar la cámara frente a una red de imágenes con saliencia, Grad-CAM y lo que ve cada capa; autoencoder/VAE con espacio latente navegable; fronteras de varios modelos lado a lado | ✅ |
 | F6 | Pulido: exportar modelos a ONNX (con la descripción de la entrada dentro del archivo) y a torch.export (.pt2) para usarlos sin el laboratorio; reporte de cada run en una página HTML imprimible; borrar runs; plantillas por tipo de modelo en cada página | ✅ |
+| F7 | Compartir: invitaciones de un solo uso, panel de admin (usuarios, invitaciones, actividad, interruptor «No disponible»), cuotas de invitados (tiempo por trabajo, runs guardados), guía de Tailscale Serve con política que limita a los invitados al puerto 443, revisión de seguridad y lista para publicar el repo | ✅ |
+| F8 | UX/UI: revisión visual y de flujo de toda la app (navegación, textos, onboarding, estados vacíos y de error, accesibilidad, modo claro/oscuro, responsive) | con el dueño |
 
 ## Uso local (Mac o Linux)
 
@@ -83,6 +85,9 @@ Pensado para compartirse con gente de confianza sin arriesgar la máquina que lo
   que la PC queda libre.
 - Cabeceras CSP, `X-Frame-Options`, `nosniff`; `gitleaks` en CI y pre-commit; sin hostnames ni datos personales en el
   código (todo va en `.env`, que no se versiona).
+- **Solo por invitación:** enlaces de un solo uso que crea el admin; cuotas por invitado y registro de actividad.
+
+Detalle y revisión: [docs/seguridad.md](docs/seguridad.md). Cómo compartirlo por Tailscale: [docs/compartir.md](docs/compartir.md).
 
 ## Pruebas
 

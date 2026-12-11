@@ -8,8 +8,9 @@ import { Demos } from './pages/Demos'
 import { Datasets } from './pages/Datasets'
 import { Lab } from './pages/Lab'
 import { Login } from './pages/Login'
+import { Admin } from './pages/Admin'
 
-type Page = 'train' | 'classic' | 'nets' | 'seq' | 'demos' | 'datasets'
+type Page = 'train' | 'classic' | 'nets' | 'seq' | 'demos' | 'datasets' | 'admin'
 
 export default function App() {
   const [user, setUser] = useState<User | null | undefined>(undefined)
@@ -39,6 +40,7 @@ export default function App() {
           <button className={page === 'seq' ? 'tab active' : 'tab'} onClick={() => setPage('seq')}>Secuencias</button>
           <button className={page === 'demos' ? 'tab active' : 'tab'} onClick={() => setPage('demos')}>Demos</button>
           <button className={page === 'datasets' ? 'tab active' : 'tab'} onClick={() => setPage('datasets')}>Datasets</button>
+          {user.role === 'admin' && <button className={page === 'admin' ? 'tab active' : 'tab'} onClick={() => setPage('admin')}>Admin</button>}
         </nav>
         <DeviceBadge devices={devices} />
         <div className="spacer" />
@@ -64,6 +66,7 @@ export default function App() {
       <div hidden={page !== 'datasets'}>
         <Datasets user={user} onTrain={(id) => { setTrainDataset(id); setPage('train') }} />
       </div>
+      {page === 'admin' && user.role === 'admin' && <Admin />}
       <footer><BackendPicker /></footer>
     </div>
   )

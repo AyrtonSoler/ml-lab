@@ -61,10 +61,15 @@ class JobHandle:
     cmd_q: Any
     status: str = "queued"
     started: float = field(default_factory=time.time)
+    run_seconds: float = 0.0  # time spent "running" (not queued, paused or waiting for the GPU)
+    last_tick: float = field(default_factory=time.time)
+    over_limit: bool = False
 
 
 class JobManager:
-    def __init__(self, db: Database, runs_dir: Path, publish: Callable[[dict], None]):
+    def __init__(self, db: Database, runs_dir: Path, publish: Callable[[dict], None],
+                 guest_job_seconds: float = 0):
+        self.guest_job_seconds = guest_job_seconds
         self.db = db
         self.runs_dir = runs_dir
         self.publish = publish  # thread-safe callback into the async hub
@@ -145,8 +150,23 @@ class JobManager:
         msg["owner_id"] = h.owner_id
         self.publish(msg)
 
+    def _limit(self, h: JobHandle) -> None:
+        now = time.time()
+        if h.status == "running":
+            h.run_seconds += now - h.last_tick
+        h.last_tick = now
+        if (not h.owner_is_admin and self.guest_job_seconds and not h.over_limit
+                and h.run_seconds > self.guest_job_seconds):
+            h.over_limit = True
+            self.publish({"type": "log", "run": h.run_id, "owner_id": h.owner_id,
+                          "text": f"Límite de tiempo para invitados ({self.guest_job_seconds / 60:.0f} min): "
+                                  "se detiene y se guarda lo entrenado."})
+            self.db.audit(h.owner_id, "job.time_limit", {"run": h.run_id})
+            self.command(h.run_id, {"cmd": "stop"})
+
     def _pump(self, h: JobHandle) -> None:
         while True:
+            self._limit(h)
             try:
                 self._handle_msg(h, h.out_q.get(timeout=0.5))
                 continue

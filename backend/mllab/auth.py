@@ -116,6 +116,81 @@ class Accounts:
                 c.execute("UPDATE users SET pw_hash = ? WHERE id = ?", (_ph.hash(password), row["id"]))
         return User(row["id"], row["username"], row["role"])
 
+    def set_disabled(self, user_id: int, disabled: bool) -> None:
+        with self.db.connect() as c:
+            if c.execute("UPDATE users SET disabled = ? WHERE id = ?", (int(disabled), user_id)).rowcount == 0:
+                raise AuthError("no such user")
+            if disabled:
+                c.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
+
+    def logout_everywhere(self, user_id: int) -> None:
+        with self.db.connect() as c:
+            if c.execute("SELECT 1 FROM users WHERE id = ?", (user_id,)).fetchone() is None:
+                raise AuthError("no such user")
+            c.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
+
+    def list_users(self) -> list[dict]:
+        with self.db.connect() as c:
+            rows = c.execute(
+                "SELECT u.id, u.username, u.role, u.disabled, u.created_at, "
+                "(SELECT COUNT(*) FROM runs r WHERE r.owner_id = u.id) AS runs, "
+                "(SELECT MAX(ts) FROM audit a WHERE a.user_id = u.id AND a.action = 'login.ok') AS last_login, "
+                "(SELECT COUNT(*) FROM sessions s WHERE s.user_id = u.id AND s.expires_at > ?) AS sessions "
+                "FROM users u ORDER BY u.created_at", (time.time(),)).fetchall()
+        return [dict(r) | {"disabled": bool(r["disabled"])} for r in rows]
+
+    # ------------------------------------------------------------------ invitations
+    def create_invite(self, created_by: int, hours: float, note: str = "") -> tuple[int, str]:
+        """A single-use code to create a guest account. Only its hash is stored: the code is shown once."""
+        code = secrets.token_urlsafe(24)
+        now = time.time()
+        with self.db.connect() as c:
+            cur = c.execute("INSERT INTO invites (token_hash, created_by, note, created_at, expires_at) "
+                            "VALUES (?, ?, ?, ?, ?)", (_hash_token(code), created_by, note, now, now + hours * 3600))
+        return cur.lastrowid, code
+
+    def list_invites(self) -> list[dict]:
+        with self.db.connect() as c:
+            rows = c.execute("SELECT i.id, i.note, i.created_at, i.expires_at, i.used_at, i.revoked, "
+                             "u.username AS used_by FROM invites i LEFT JOIN users u ON u.id = i.used_by "
+                             "ORDER BY i.created_at DESC LIMIT 200").fetchall()
+        now = time.time()
+        out = []
+        for r in rows:
+            d = dict(r)
+            d["state"] = ("used" if r["used_at"] else "revoked" if r["revoked"]
+                          else "expired" if r["expires_at"] < now else "open")
+            del d["revoked"]
+            out.append(d)
+        return out
+
+    def revoke_invite(self, invite_id: int) -> None:
+        with self.db.connect() as c:
+            if c.execute("UPDATE invites SET revoked = 1 WHERE id = ? AND used_at IS NULL",
+                         (invite_id,)).rowcount == 0:
+                raise AuthError("invitation not found or already used")
+
+    def redeem_invite(self, code: str, username: str, password: str) -> User:
+        """Atomically consume an open invitation and create the guest account it allows."""
+        if not USERNAME_RE.match(username):
+            raise AuthError("username must be 3-32 chars: letters, digits, _ . -")
+        if len(password) < MIN_PASSWORD:
+            raise AuthError(f"password must have at least {MIN_PASSWORD} characters")
+        pw_hash = _ph.hash(password)
+        now = time.time()
+        with self.db.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            inv = c.execute("SELECT id FROM invites WHERE token_hash = ? AND used_at IS NULL AND revoked = 0 "
+                            "AND expires_at > ?", (_hash_token(code), now)).fetchone()
+            if inv is None:
+                raise AuthError("invalid or expired invitation")
+            if c.execute("SELECT 1 FROM users WHERE username = ?", (username,)).fetchone():
+                raise AuthError("username already exists")
+            uid = c.execute("INSERT INTO users (username, pw_hash, role, created_at) VALUES (?, ?, 'user', ?)",
+                            (username, pw_hash, now)).lastrowid
+            c.execute("UPDATE invites SET used_by = ?, used_at = ? WHERE id = ?", (uid, now, inv["id"]))
+        return User(uid, username, "user")
+
     # ------------------------------------------------------------------ sessions
     def create_session(self, user: User) -> tuple[str, str]:
         token = secrets.token_urlsafe(32)

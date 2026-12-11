@@ -19,7 +19,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
 from . import devices, jobs
-from .auth import CSRF_HEADER, SESSION_COOKIE, Accounts, LoginThrottle, Session, User, csrf_ok
+from .auth import CSRF_HEADER, SESSION_COOKIE, Accounts, AuthError, LoginThrottle, Session, User, csrf_ok
 from .availability import Availability
 from .config import Settings, get_settings
 from .datasets import DatasetStore, IngestError, Limits
@@ -119,6 +119,30 @@ class DrawnIn(BaseModel):
     spec: DrawnSpec
 
 
+class RedeemIn(BaseModel):
+    model_config = {"extra": "forbid"}
+    code: str = Field(min_length=16, max_length=64)
+    username: str = Field(max_length=32)
+    password: str = Field(max_length=256)
+
+
+class InviteIn(BaseModel):
+    model_config = {"extra": "forbid"}
+    hours: float = Field(72, gt=0)
+    note: str = Field("", max_length=80)
+
+
+class UserPatch(BaseModel):
+    model_config = {"extra": "forbid"}
+    disabled: bool | None = None
+    logout: bool = False
+
+
+class AvailabilityIn(BaseModel):
+    model_config = {"extra": "forbid"}
+    unavailable: bool
+
+
 class TargetIn(BaseModel):
     target: str | None = Field(None, max_length=64)
 
@@ -152,11 +176,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         st.db.mark_orphan_runs()
         st.accounts = Accounts(st.db, settings.session_ttl_hours)
         st.throttle = LoginThrottle(settings.login_max_failures, settings.login_lockout_minutes)
-        st.availability = Availability(settings.supervisor_status, settings.supervisor_dir)
+        st.availability = Availability(settings.supervisor_status, settings.supervisor_dir,
+                                       settings.data_dir)
         st.system_paused = {}
         st.hub = Hub(lambda run_id, chans: st.manager.command(run_id, {"cmd": "subscribe", "channels": chans}))
         st.hub.loop = asyncio.get_running_loop()
-        st.manager = JobManager(st.db, settings.runs_dir, st.hub.publish_threadsafe)
+        st.manager = JobManager(st.db, settings.runs_dir, st.hub.publish_threadsafe,
+                                guest_job_seconds=settings.guest_job_minutes * 60)
         st.datasets = DatasetStore(
             st.db, settings.datasets_dir, settings.cache_dir,
             Limits(max_columns=settings.max_columns, image_max_side=settings.image_max_side,
@@ -224,11 +250,33 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             st.db.audit(None, "login.failed", {"username": body.username, "client": client})
             raise HTTPException(401, "invalid username or password")
         st.throttle.success(client, body.username)
+        st.db.audit(u.id, "login.ok", {"client": client})
+        return _start_session(u, response)
+
+    def _start_session(u: User, response: Response) -> dict:
         token, csrf = st.accounts.create_session(u)
         response.set_cookie(SESSION_COOKIE, token, max_age=settings.session_ttl_hours * 3600, httponly=True,
                             secure=settings.cookie_secure, samesite="strict", path="/")
-        st.db.audit(u.id, "login.ok", {"client": client})
         return {"user": _user_out(u), "csrf": csrf}
+
+    @app.post("/api/auth/redeem")
+    def redeem(body: RedeemIn, request: Request, response: Response) -> dict:
+        """Create a guest account with a single-use invitation, then log in."""
+        client = _client_ip(request, settings)
+        # Per client only: a shared key would let anyone lock every invitee out. Codes are 192-bit random anyway.
+        key = f"@invite:{client}"
+        if st.throttle.blocked(client, key):
+            raise HTTPException(429, "too many failed attempts; try again later")
+        try:
+            u = st.accounts.redeem_invite(body.code, body.username, body.password)
+        except AuthError as e:
+            if "invitation" in str(e):
+                st.throttle.fail(client, key)
+                st.db.audit(None, "invite.failed", {"client": client})
+            raise HTTPException(400, str(e)) from None
+        st.db.audit(u.id, "invite.redeemed", {"client": client})
+        st.db.audit(u.id, "login.ok", {"client": client})
+        return _start_session(u, response)
 
     @app.post("/api/auth/logout")
     def logout(response: Response, s: Annotated[Session, Depends(session)]) -> dict:
@@ -255,6 +303,76 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             out["host"] = {"state": h.state, "owner_active": h.owner_active, "owner_reason": h.owner_reason,
                            "unavailable_flag": h.unavailable_flag}
         return out
+
+    # ------------------------------------------------------------------ admin
+    AdminDep = Annotated[User, Depends(admin)]
+
+    @app.get("/api/admin/users")
+    def admin_users(_a: AdminDep) -> list[dict]:
+        active: dict[int, int] = {}
+        for h in st.manager.active():
+            active[h.owner_id] = active.get(h.owner_id, 0) + 1
+        users = st.accounts.list_users()
+        for x in users:
+            x["active_jobs"] = active.get(x["id"], 0)
+            x["storage_mb"] = round(st.datasets.usage(x["id"]) / 2**20, 1)
+        return users
+
+    @app.patch("/api/admin/users/{user_id}")
+    def admin_user_patch(user_id: int, body: UserPatch, a: AdminDep) -> dict:
+        if user_id == a.id and body.disabled:
+            raise HTTPException(400, "no puedes desactivar tu propia cuenta")
+        try:
+            if body.disabled is not None:
+                st.accounts.set_disabled(user_id, body.disabled)
+                if body.disabled:
+                    for h in st.manager.active(user_id):
+                        st.manager.command(h.run_id, {"cmd": "stop"})
+            if body.logout:
+                st.accounts.logout_everywhere(user_id)
+        except AuthError as e:
+            raise HTTPException(404, str(e)) from None
+        st.db.audit(a.id, "admin.user", {"user": user_id, **body.model_dump(exclude_none=True)})
+        return {"ok": True}
+
+    @app.get("/api/admin/invites")
+    def admin_invites(_a: AdminDep) -> list[dict]:
+        return st.accounts.list_invites()
+
+    @app.post("/api/admin/invites", status_code=201)
+    def admin_invite_create(body: InviteIn, a: AdminDep) -> dict:
+        hours = min(body.hours, settings.invite_max_hours)
+        invite_id, code = st.accounts.create_invite(a.id, hours, body.note.strip())
+        st.db.audit(a.id, "admin.invite", {"invite": invite_id, "hours": hours})
+        return {"id": invite_id, "code": code, "hours": hours}
+
+    @app.delete("/api/admin/invites/{invite_id}")
+    def admin_invite_revoke(invite_id: int, a: AdminDep) -> dict:
+        try:
+            st.accounts.revoke_invite(invite_id)
+        except AuthError as e:
+            raise HTTPException(404, str(e)) from None
+        st.db.audit(a.id, "admin.invite_revoke", {"invite": invite_id})
+        return {"ok": True}
+
+    @app.get("/api/admin/audit")
+    def admin_audit(_a: AdminDep, limit: Annotated[int, Query(ge=1, le=1000)] = 200,
+                    before: float | None = None) -> list[dict]:
+        return st.db.list_audit(limit, before)
+
+    @app.get("/api/admin/settings")
+    def admin_settings(_a: AdminDep) -> dict:
+        return {"guest_job_minutes": settings.guest_job_minutes, "guest_max_runs": settings.guest_max_runs,
+                "max_jobs_per_user": settings.max_jobs_per_user, "max_upload_mb_user": settings.max_upload_mb_user,
+                "storage_mb_user": settings.storage_mb_user, "session_ttl_hours": settings.session_ttl_hours,
+                "invite_max_hours": settings.invite_max_hours, "supervisor": settings.supervisor_status is not None}
+
+    @app.post("/api/admin/availability")
+    def admin_availability(body: AvailabilityIn, a: AdminDep) -> dict:
+        """The manual "not available" switch: guests cannot train while it is on."""
+        st.availability.set_unavailable(body.unavailable)
+        st.db.audit(a.id, "admin.unavailable", {"on": body.unavailable})
+        return get_availability(a)
 
     # ------------------------------------------------------------------ jobs
     @app.get("/api/jobs/catalog")
@@ -287,6 +405,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         limit = settings.max_jobs_admin if u.is_admin else settings.max_jobs_per_user
         if len(st.manager.active(u.id)) >= limit:
             raise HTTPException(429, f"limit of {limit} simultaneous job(s) reached")
+        if not u.is_admin and st.db.count_runs(u.id) >= settings.guest_max_runs:
+            raise HTTPException(429, f"tienes {settings.guest_max_runs} runs guardados: "
+                                     "borra algunos para entrenar más")
 
         build_inputs = None
         ds_id = getattr(cfg, "dataset", None)

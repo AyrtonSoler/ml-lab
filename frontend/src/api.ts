@@ -25,6 +25,16 @@ export interface Availability {
   host?: { state: string | null; owner_active: boolean; owner_reason: string | null; unavailable_flag: boolean }
 }
 
+export interface AdminUser {
+  id: number; username: string; role: Role; disabled: boolean; created_at: number; runs: number
+  last_login: number | null; sessions: number; active_jobs: number; storage_mb: number
+}
+export interface Invite {
+  id: number; note: string; created_at: number; expires_at: number; used_at: number | null; used_by: string | null
+  state: 'open' | 'used' | 'revoked' | 'expired'
+}
+export interface AuditEntry { ts: number; action: string; user: string | null; detail: Record<string, unknown> | null }
+
 export interface Devices {
   platform: string
   python: string
@@ -166,6 +176,21 @@ export const api = {
     const r = await request<{ user: User; csrf: string }>('POST', '/api/auth/login', { username, password })
     csrf = r.csrf
     return r.user
+  },
+  async redeem(code: string, username: string, password: string): Promise<User> {
+    const r = await request<{ user: User; csrf: string }>('POST', '/api/auth/redeem', { code, username, password })
+    csrf = r.csrf
+    return r.user
+  },
+  admin: {
+    users: () => request<AdminUser[]>('GET', '/api/admin/users'),
+    patchUser: (id: number, body: { disabled?: boolean; logout?: boolean }) => request('PATCH', `/api/admin/users/${id}`, body),
+    invites: () => request<Invite[]>('GET', '/api/admin/invites'),
+    invite: (hours: number, note: string) => request<{ id: number; code: string; hours: number }>('POST', '/api/admin/invites', { hours, note }),
+    revoke: (id: number) => request('DELETE', `/api/admin/invites/${id}`),
+    audit: (limit = 200, before?: number) => request<AuditEntry[]>('GET', `/api/admin/audit?limit=${limit}${before ? `&before=${before}` : ''}`),
+    settings: () => request<Record<string, number | boolean>>('GET', '/api/admin/settings'),
+    setUnavailable: (unavailable: boolean) => request<Availability>('POST', '/api/admin/availability', { unavailable }),
   },
   async logout() {
     await request('POST', '/api/auth/logout')

@@ -387,3 +387,23 @@ canvas.draw { width: 280px; height: 280px; border-radius: 8px; border: 1px solid
 .draw-demo, .playground { padding: 10px 16px; display: flex; flex-direction: column; gap: 12px; }
 .draw-demo > .row { align-items: stretch; }
 .danger-text { color: #f87171; }
+
+/* F7: admin */
+.admin { display: flex; flex-direction: column; gap: 16px; padding: 16px 20px; max-width: 1100px; }
+.admin h2 { font-size: 15px; margin: 0 0 10px; display: flex; align-items: center; gap: 8px; }
+.admin .row { align-items: flex-end; }
+.admin .row label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+.admin .ok { color: var(--ok); margin: 0 0 8px; }
+.admin .warn { color: var(--warn); }
+.admin p.warn { margin: 0 0 8px; }
+.admin .switch { display: flex; flex-direction: row; gap: 8px; align-items: center; font-size: 14px; width: auto; }
+.admin .switch input { width: auto; margin: 0; }
+.admin .banner.error { background: #3b0d0d; color: #fca5a5; border-radius: 10px; cursor: pointer; }
+.admin .actions { display: flex; gap: 6px; justify-content: flex-end; }
+table.table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 10px; }
+table.table th { text-align: left; color: var(--muted); font-weight: 500; padding: 4px 8px; border-bottom: 1px solid var(--border); }
+table.table td { padding: 5px 8px; border-bottom: 1px solid var(--border); }
+table.table tr.muted td { color: var(--muted); }
+table.table tr.warn td { color: var(--warn); }
+.invite-link { margin-top: 12px; padding: 10px; border: 1px dashed var(--accent); border-radius: 8px; }
+.invite-link code { display: block; word-break: break-all; margin: 6px 0; font-size: 12px; user-select: all; }

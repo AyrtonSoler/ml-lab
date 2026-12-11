@@ -20,7 +20,7 @@ def test_every_other_route_requires_login(app_client: TestClient):
     checked = 0
     for route in app_client.app.routes:
         path = getattr(route, "path", "")
-        if not path.startswith("/api/") or path in ("/api/health", "/api/auth/login", "/api/ws"):
+        if not path.startswith("/api/") or path in ("/api/health", "/api/auth/login", "/api/auth/redeem", "/api/ws"):
             continue
         for method in route.methods - {"HEAD", "OPTIONS"}:
             url = path.replace("{run_id}", "abc")

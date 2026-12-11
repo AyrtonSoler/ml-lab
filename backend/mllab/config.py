@@ -55,6 +55,9 @@ class Settings(BaseSettings):
     # Jobs
     max_jobs_per_user: int = 1
     max_jobs_admin: int = 4
+    guest_job_minutes: float = 60  # a guest's job is stopped (and kept) after this much running time; 0 = no limit
+    guest_max_runs: int = 300  # stored runs per guest; they must delete old ones to start more
+    invite_max_hours: int = 24 * 14
 
     @property
     def db_path(self) -> Path:

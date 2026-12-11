@@ -26,6 +26,17 @@ CREATE TABLE IF NOT EXISTS sessions (
     created_at  REAL NOT NULL,
     expires_at  REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS invites (
+    id          INTEGER PRIMARY KEY,
+    token_hash  TEXT NOT NULL UNIQUE,
+    created_by  INTEGER NOT NULL REFERENCES users(id),
+    note        TEXT NOT NULL DEFAULT '',
+    created_at  REAL NOT NULL,
+    expires_at  REAL NOT NULL,
+    used_by     INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    used_at     REAL,
+    revoked     INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS runs (
     id          TEXT PRIMARY KEY,
     owner_id    INTEGER NOT NULL REFERENCES users(id),
@@ -135,6 +146,18 @@ class Database:
     def delete_run(self, run_id: str) -> None:
         with self.connect() as c:
             c.execute("DELETE FROM runs WHERE id = ?", (run_id,))
+
+    def count_runs(self, owner_id: int) -> int:
+        with self.connect() as c:
+            return c.execute("SELECT COUNT(*) FROM runs WHERE owner_id = ?", (owner_id,)).fetchone()[0]
+
+    def list_audit(self, limit: int = 200, before: float | None = None) -> list[dict]:
+        with self.connect() as c:
+            rows = c.execute("SELECT a.ts, a.action, a.detail, u.username FROM audit a "
+                             "LEFT JOIN users u ON u.id = a.user_id WHERE a.ts < ? ORDER BY a.ts DESC LIMIT ?",
+                             (before if before is not None else float("inf"), limit)).fetchall()
+        return [{"ts": r["ts"], "action": r["action"], "user": r["username"],
+                 "detail": json.loads(r["detail"]) if r["detail"] else None} for r in rows]
 
     def list_runs(self, owner_id: int | None, limit: int = 100) -> list[dict]:
         q = "SELECT r.*, u.username AS owner FROM runs r JOIN users u ON u.id = r.owner_id"
