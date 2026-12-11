@@ -403,9 +403,10 @@ canvas.plot { width: 560px; max-width: 100%; height: auto; aspect-ratio: 560 / 4
 canvas.draw { cursor: crosshair; }
 .editor-side { display: flex; flex-direction: column; gap: 10px; max-width: 240px; }
 .classpick { display: flex; gap: 6px; }
-.swatch { width: 40px; height: 40px; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0; border: 2px solid transparent; color: var(--on-fill); }
-.swatch small { font-size: 9px; font-weight: 500; }
-.swatch.active { border-color: var(--text); box-shadow: 0 0 0 2px var(--bg) inset; }
+.classpick .swatch { width: 44px; height: 44px; border-radius: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: 0; border: 2px solid transparent; color: var(--on-fill); font-size: 14px; font-weight: 600; }
+.classpick .swatch small { font-size: 12px; font-weight: 500; }
+.classpick .swatch.active { border-color: var(--text); box-shadow: 0 0 0 2px var(--bg) inset; }
 .gen-form { max-width: 460px; }
 .self-start { align-self: flex-start; }
 
@@ -946,3 +947,49 @@ svg.gates { display: block; background: none; margin-top: 8px; }
 .pg-empty { aspect-ratio: 1; border-radius: 8px; background: var(--canvas); display: flex; align-items: center; justify-content: center; padding: 12px; }
 .pg-key { justify-content: center; margin-top: 18px; }
 .ring-key { background: transparent !important; border: 1.5px solid var(--text); }
+
+/* Data page */
+.bench-side.drop-over { outline: 2px dashed var(--accent); outline-offset: -6px; }
+.side-buttons { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+.dslist ul { margin: 0; }
+.dslist li { font-size: 14px; }
+.col-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.col-list li { display: grid; grid-template-columns: minmax(180px, 1.2fr) minmax(200px, 1.3fr) minmax(220px, 1.2fr) 110px; gap: 24px;
+  align-items: center; padding: 14px 4px; border-top: 1px solid var(--border); }
+.col-list li.is-target { box-shadow: inset 3px 0 0 var(--ok); padding-left: 12px; }
+.col-name { display: flex; flex-direction: column; gap: 3px; min-width: 0; font-size: 13px; }
+.col-name strong { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.col-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0; }
+.col-stats dt { font-size: 13px; color: var(--muted); }
+.col-stats dd { margin: 2px 0 0; font-size: 14px; font-variant-numeric: tabular-nums; }
+.col-action { text-align: right; font-size: 13px; }
+.mini-hist .hist-bars.mini { height: 40px; padding: 3px; }
+.hist-ends { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; margin-top: 2px; }
+.topval { grid-template-columns: minmax(70px, 120px) 1fr 56px; font-size: 13px; }
+.topval-n { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.topval-bar { height: 10px; }
+.datatable { font-size: 13px; }
+.datatable .tr { height: 30px; }
+.relations { display: flex; flex-wrap: wrap; gap: 40px; justify-content: center; }
+.relations > figure { margin: 0; flex: 1 1 320px; max-width: 520px; }
+.relations h4 { font-size: 14px; margin: 0 0 4px; }
+.relations .card-sub { min-height: 40px; }
+.scatter .row-controls { margin-bottom: 8px; }
+.scatter .legend { margin-top: 8px; }
+.corr-grid { font-size: 13px; }
+.corr-cell { font-size: 12px; }
+.corr-colhead { max-height: 150px; }
+.imgtile figcaption { font-size: 13px; margin-top: 2px; }
+.imggrid { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 12px; }
+.charbars code { font-size: 13px; bottom: -19px; }
+.charbars { padding-bottom: 22px; }
+pre.textview { font-size: 13px; }
+.prepare .grid3 { gap: 14px 20px; }
+.prepare label { font-size: 13px; }
+.split-bar { font-size: 13px; height: 28px; margin: 6px 0; }
+.prepare-result { border-top: 1px solid var(--border); margin-top: 18px; padding-top: 16px; display: flex; flex-direction: column; gap: 14px; }
+.prepare-result h4 { font-size: 14px; margin: 0 0 6px; }
+.split-card { background: transparent; border: 0; border-left: 1px solid var(--border); border-radius: 0; padding: 0 0 0 12px; }
+.preview table { font-size: 13px; }
+.editor-side { max-width: 280px; }
+.card > .topvals { max-width: 560px; }

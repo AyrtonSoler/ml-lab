@@ -40,18 +40,18 @@ export function ImageGrid({ id, classes }: { id: string; classes: { value: strin
   return (
     <div>
       <div className="row-controls">
-        <label>Class
+        <label className="inline">Show
           <select value={label ?? ''} onChange={(e) => setLabel(e.target.value === '' ? undefined : Number(e.target.value))}>
-            <option value="">all</option>
+            <option value="">all classes</option>
             {classes.map((c, i) => <option key={i} value={i}>{c.value} ({c.count.toLocaleString()})</option>)}
           </select>
         </label>
-        <small className="muted">{shape[1]}×{shape[0]} px · {shape[2] === 1 ? 'grayscale' : 'color'} · showing {items.length.toLocaleString()} of {total.toLocaleString()}</small>
+        <span className="muted small">Showing {items.length.toLocaleString()} of {total.toLocaleString()}, each one {shape[1]}×{shape[0]} pixels and enlarged. The label under each image is its class.</span>
       </div>
       <div className="imggrid">
         {items.map((it) => <ImageTile key={it.index} pixels={it.pixels} shape={shape} label={classes[it.label]?.value ?? String(it.label)} />)}
       </div>
-      {items.length < total && <button className="ghost small" onClick={more}>Load more</button>}
+      {items.length < total && <button onClick={more}>Show more</button>}
     </div>
   )
 }

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../api'
 
-const ROW_H = 28
+const ROW_H = 30
 const PAGE = 200
 const VIEW_H = 460
 
@@ -52,7 +52,7 @@ export function DataTable({ id, total, columns }: { id: string; total: number; c
       <div className="thead">
         <span className="td idx">#</span>
         {columns.map((c) => (
-          <span key={c} className="td th" title="Ordenar" onClick={() =>
+          <span key={c} className="td th" title="Sort by this column" onClick={() =>
             setSort((s) => (s?.col === c ? (s.desc ? null : { col: c, desc: true }) : { col: c, desc: false }))}>
             {c}{sort?.col === c ? (sort.desc ? ' ▼' : ' ▲') : ''}
           </span>
@@ -61,7 +61,7 @@ export function DataTable({ id, total, columns }: { id: string; total: number; c
       <div className="tbody" style={{ height: VIEW_H }} onScroll={(e) => setScroll(e.currentTarget.scrollTop)}>
         <div style={{ height: total * ROW_H, position: 'relative' }}>{rows}</div>
       </div>
-      <small className="muted">{total.toLocaleString()} rows · {columns.length} columns · click a header to sort</small>
+      <p className="muted small">{total.toLocaleString()} rows. Click a column name to sort by it, and again to reverse. Empty cells show as ∅.</p>
     </div>
   )
 }

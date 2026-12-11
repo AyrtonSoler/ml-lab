@@ -10,7 +10,7 @@ type Pt = { x: number; y: number; label: number }
 const GENERATORS: [string, string][] = [
   ['moons', 'Moons'], ['circles', 'Circles'], ['spirals', 'Spirals'], ['blobs', 'Blobs'],
   ['xor', 'XOR'], ['gaussian', 'Gaussian quantiles'], ['linear', 'Linearly separable'],
-  ['sine', 'Regression: sine'], ['line', 'Regression: line'],
+  ['sine', 'A sine curve (a number to predict)'], ['line', 'A straight line (a number to predict)'],
 ]
 
 export function Editor2D({ onCreated }: { onCreated: (ds: DatasetRow) => void }) {
@@ -19,7 +19,7 @@ export function Editor2D({ onCreated }: { onCreated: (ds: DatasetRow) => void })
   const [points, setPoints] = useState<Pt[]>([])
   const [cls, setCls] = useState(0)
   const [brush, setBrush] = useState(1)
-  const [name, setName] = useState('mi dataset 2D')
+  const [name, setName] = useState('My 2D points')
   const [gen, setGen] = useState({ generator: 'moons', points: 400, classes: 3, noise: 0.15, seed: 0 })
   const [error, setError] = useState<string | null>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -36,7 +36,12 @@ export function Editor2D({ onCreated }: { onCreated: (ds: DatasetRow) => void })
   }, [])
 
   useEffect(() => {
-    const ctx = canvas.current!.getContext('2d')!
+    const cv = canvas.current
+    if (!cv) return
+    const dpr = window.devicePixelRatio || 1
+    cv.width = SIZE * dpr; cv.height = SIZE * dpr
+    const ctx = cv.getContext('2d')!
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     ctx.fillStyle = col('canvas')
     ctx.fillRect(0, 0, SIZE, SIZE)
     ctx.strokeStyle = col('grid')
@@ -52,7 +57,7 @@ export function Editor2D({ onCreated }: { onCreated: (ds: DatasetRow) => void })
       ctx.fill()
       ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.stroke()
     }
-  }, [T, points])
+  }, [T, points, mode])
 
   function toPx(v: number) { return ((v + EXT) / (2 * EXT)) * SIZE }
   function fromEvent(e: MouseEvent) {
@@ -90,21 +95,21 @@ export function Editor2D({ onCreated }: { onCreated: (ds: DatasetRow) => void })
   const counts = classPalette().map((_, i) => points.filter((p) => p.label === i).length)
   return (
     <div className="editor2d">
-      <div className="tabs small-tabs">
-        <button className={mode === 'draw' ? 'tab active' : 'tab'} onClick={() => setMode('draw')}>Draw</button>
-        <button className={mode === 'generate' ? 'tab active' : 'tab'} onClick={() => setMode('generate')}>Generate</button>
+      <div className="seg self-start">
+        <button className={mode === 'draw' ? 'on' : ''} onClick={() => setMode('draw')}>Draw by hand</button>
+        <button className={mode === 'generate' ? 'on' : ''} onClick={() => setMode('generate')}>Generate a shape</button>
       </div>
       <div className="row">
         {mode === 'draw' ? (
           <>
-            <canvas ref={canvas} width={SIZE} height={SIZE} className="square draw"
+            <canvas ref={canvas} style={{ width: SIZE, height: SIZE }} className="square draw"
               onMouseDown={(e) => { drag.current = true; paint(e) }} onMouseUp={() => { drag.current = false }}
               onMouseLeave={() => { drag.current = false }} onMouseMove={(e) => drag.current && brush > 1 && paint(e)}
               onContextMenu={(e) => e.preventDefault()} />
             <div className="editor-side">
-              <span className="muted small">Class (keys 1–5)</span>
+              <span className="small">Class to paint (or press 1 to 5)</span>
               <div className="classpick">
-                {classPalette().map((c, i) => (
+                {classPalette().slice(0, 5).map((c, i) => (
                   <button key={i} className={`swatch ${cls === i ? 'active' : ''}`} style={{ background: rgb(c) }} onClick={() => setCls(i)}>
                     {i + 1}<small>{counts[i]}</small>
                   </button>
@@ -112,9 +117,9 @@ export function Editor2D({ onCreated }: { onCreated: (ds: DatasetRow) => void })
               </div>
               <label>Brush: {brush} point{brush > 1 ? 's' : ''}
                 <input type="range" min={1} max={12} value={brush} onChange={(e) => setBrush(Number(e.target.value))} /></label>
-              <p className="muted small">Click to add points. With a brush above 1 you can drag. Shift+click or right-click erases.</p>
-              <button className="ghost small" onClick={() => setPoints([])}>Clear</button>
-              <span className="muted small">{points.length} points</span>
+              <p className="muted small">Click to add a point. With a brush above 1, drag to paint several. Shift-click or right-click erases.</p>
+              <button className="self-start" onClick={() => setPoints([])}>Clear</button>
+              <span className="muted small">{points.length} points so far. Save needs at least 4.</span>
             </div>
           </>
         ) : (
@@ -127,14 +132,14 @@ export function Editor2D({ onCreated }: { onCreated: (ds: DatasetRow) => void })
             {['spirals', 'blobs', 'gaussian'].includes(gen.generator) && (
               <label>Classes<input type="number" min={2} max={5} value={gen.classes} onChange={(e) => setGen({ ...gen, classes: Number(e.target.value) })} /></label>
             )}
-            <label>Noise<input type="number" step={0.05} min={0} max={1} value={gen.noise} onChange={(e) => setGen({ ...gen, noise: Number(e.target.value) })} /></label>
+            <label>Noise, 0 to 1<input type="number" step={0.05} min={0} max={1} value={gen.noise} onChange={(e) => setGen({ ...gen, noise: Number(e.target.value) })} /></label>
             <label>Seed<input type="number" min={0} value={gen.seed} onChange={(e) => setGen({ ...gen, seed: Number(e.target.value) })} /></label>
           </div>
         )}
       </div>
       <div className="row-controls">
         <label>Name<input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} /></label>
-        <button onClick={save} disabled={mode === 'draw' && points.length < 4}>Save dataset</button>
+        <button className="primary" onClick={save} disabled={mode === 'draw' && points.length < 4}>Save</button>
       </div>
       {error && <p className="error">{error}</p>}
     </div>

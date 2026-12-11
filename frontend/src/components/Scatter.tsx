@@ -3,10 +3,9 @@ import { api } from '../api'
 import { fmt } from './DataTable'
 import { classPalette, rgb } from './palette'
 import { col, colA, useTheme } from '../theme'
+import { useWidth } from './SeqViews'
 
-const W = 560
-const H = 440
-const PAD = 44
+const PAD = 52
 
 // Continuous color ramp (dark blue -> teal -> yellow).
 function ramp(t: number): string {
@@ -26,6 +25,8 @@ export function Scatter({ id, numeric, all, defaultColor }: { id: string; numeri
   const [data, setData] = useState<Awaited<ReturnType<typeof api.scatter>> | null>(null)
   const [error, setError] = useState<string | null>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
+  const [wrap, width] = useWidth<HTMLDivElement>()
+  const W = Math.max(280, Math.min(520, width)), H = Math.round(W * 0.82)
 
   useEffect(() => {
     if (!x || !y) return
@@ -34,8 +35,12 @@ export function Scatter({ id, numeric, all, defaultColor }: { id: string; numeri
   }, [id, x, y, color])
 
   useEffect(() => {
-    const ctx = canvas.current?.getContext('2d')
-    if (!ctx) return
+    const cv = canvas.current
+    const ctx = cv?.getContext('2d')
+    if (!cv || !ctx) return
+    const dpr = window.devicePixelRatio || 1
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr)
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     ctx.clearRect(0, 0, W, H)
     if (!data) return
     const xs = data.x.filter((v): v is number => v !== null)
@@ -43,20 +48,24 @@ export function Scatter({ id, numeric, all, defaultColor }: { id: string; numeri
     if (!xs.length) return
     const [x0, x1] = [Math.min(...xs), Math.max(...xs)]
     const [y0, y1] = [Math.min(...ys), Math.max(...ys)]
-    const sx = (v: number) => PAD + ((v - x0) / (x1 - x0 || 1)) * (W - 2 * PAD)
-    const sy = (v: number) => H - PAD - ((v - y0) / (y1 - y0 || 1)) * (H - 2 * PAD)
+    const sx = (v: number) => PAD + 6 + ((v - x0) / (x1 - x0 || 1)) * (W - PAD - 24)
+    const sy = (v: number) => H - PAD - 6 - ((v - y0) / (y1 - y0 || 1)) * (H - PAD - 24)
 
     ctx.strokeStyle = col('grid')
     ctx.fillStyle = col('muted')
-    ctx.font = '11px system-ui'
+    ctx.font = '12px system-ui'
     for (let k = 0; k <= 4; k++) {
       const vx = x0 + ((x1 - x0) * k) / 4
       const vy = y0 + ((y1 - y0) * k) / 4
-      ctx.beginPath(); ctx.moveTo(sx(vx), H - PAD); ctx.lineTo(sx(vx), PAD); ctx.globalAlpha = 0.35; ctx.stroke(); ctx.globalAlpha = 1
-      ctx.fillText(fmt(+vx.toPrecision(3)), sx(vx) - 12, H - PAD + 16)
-      ctx.beginPath(); ctx.moveTo(PAD, sy(vy)); ctx.lineTo(W - PAD, sy(vy)); ctx.globalAlpha = 0.35; ctx.stroke(); ctx.globalAlpha = 1
-      ctx.fillText(fmt(+vy.toPrecision(3)), 4, sy(vy) + 4)
+      ctx.beginPath(); ctx.moveTo(sx(vx), H - PAD); ctx.lineTo(sx(vx), 12); ctx.globalAlpha = 0.35; ctx.stroke(); ctx.globalAlpha = 1
+      ctx.textAlign = 'center'; ctx.fillText(fmt(+vx.toPrecision(3)), sx(vx), H - PAD + 17)
+      ctx.beginPath(); ctx.moveTo(PAD, sy(vy)); ctx.lineTo(W - 12, sy(vy)); ctx.globalAlpha = 0.35; ctx.stroke(); ctx.globalAlpha = 1
+      ctx.textAlign = 'right'; ctx.fillText(fmt(+vy.toPrecision(3)), PAD - 6, sy(vy) + 4)
     }
+    ctx.font = '13px system-ui'; ctx.fillStyle = col('text'); ctx.textAlign = 'center'
+    ctx.fillText(x, (PAD + W - 12) / 2, H - 10)
+    ctx.save(); ctx.translate(14, (12 + H - PAD) / 2); ctx.rotate(-Math.PI / 2); ctx.fillText(y, 0, 0); ctx.restore()
+    ctx.textAlign = 'left'
 
     const cc = data.color
     let cmin = 0, cmax = 1
@@ -64,7 +73,7 @@ export function Scatter({ id, numeric, all, defaultColor }: { id: string; numeri
       const v = cc.values.filter((c): c is number => c !== null)
       cmin = Math.min(...v); cmax = Math.max(...v)
     }
-    const r = data.x.length > 3000 ? 1.6 : 2.6
+    const r = data.x.length > 3000 ? 1.8 : 3
     for (let i = 0; i < data.x.length; i++) {
       const px = data.x[i], py = data.y[i]
       if (px === null || py === null) continue
@@ -73,26 +82,26 @@ export function Scatter({ id, numeric, all, defaultColor }: { id: string; numeri
       else ctx.fillStyle = cc.values[i] === null ? col('axis') : ramp(((cc.values[i] as number) - cmin) / (cmax - cmin || 1))
       ctx.beginPath(); ctx.arc(sx(px), sy(py), r, 0, Math.PI * 2); ctx.fill()
     }
-  }, [T, data])
+  }, [T, data, W, H, x, y])
 
   return (
-    <div className="scatter">
+    <div className="scatter" ref={wrap}>
       <div className="row-controls">
-        <label>X axis<select value={x} onChange={(e) => setX(e.target.value)}>{numeric.map((c) => <option key={c}>{c}</option>)}</select></label>
-        <label>Y axis<select value={y} onChange={(e) => setY(e.target.value)}>{numeric.map((c) => <option key={c}>{c}</option>)}</select></label>
+        <label>Across<select value={x} onChange={(e) => setX(e.target.value)}>{numeric.map((c) => <option key={c}>{c}</option>)}</select></label>
+        <label>Up<select value={y} onChange={(e) => setY(e.target.value)}>{numeric.map((c) => <option key={c}>{c}</option>)}</select></label>
         <label>Color<select value={color} onChange={(e) => setColor(e.target.value)}>
-          <option value="">(none)</option>{all.map((c) => <option key={c}>{c}</option>)}
+          <option value="">no color</option>{all.map((c) => <option key={c}>{c}</option>)}
         </select></label>
       </div>
       {error && <p className="error">{error}</p>}
-      <canvas ref={canvas} width={W} height={H} className="plot" />
+      <canvas ref={canvas} style={{ width: W, height: H, display: 'block' }} />
       {data && (
         <div className="legend">
           {data.color?.kind === 'categorical' && data.color.categories.slice(0, 12).map((c, i) => (
             <span key={c}><i style={{ background: rgb(classPalette()[i % classPalette().length]) }} />{c}</span>
           ))}
-          {data.color?.kind === 'continuous' && <span className="ramp">low <i className="ramp-bar" /> high ({color})</span>}
-          <small className="muted">{data.x.length < data.total ? `sample of ${data.x.length.toLocaleString()} of ${data.total.toLocaleString()} rows` : `${data.total.toLocaleString()} rows`}</small>
+          {data.color?.kind === 'continuous' && <span className="ramp">low {color} <i className="ramp-bar" /> high</span>}
+          {data.x.length < data.total && <span className="muted">A sample of {data.x.length.toLocaleString()} of the {data.total.toLocaleString()} rows.</span>}
         </div>
       )}
     </div>
@@ -101,10 +110,11 @@ export function Scatter({ id, numeric, all, defaultColor }: { id: string; numeri
 
 export function CorrHeatmap({ columns, matrix }: { columns: string[]; matrix: (number | null)[][] }) {
   const n = columns.length
-  const cell = Math.max(14, Math.min(40, Math.floor(520 / n)))
+  const [wrap, width] = useWidth<HTMLDivElement>()
+  const cell = Math.max(12, Math.min(72, Math.floor((Math.min(width, 520) - 150) / n)))
   return (
-    <div className="corr">
-      <div className="corr-grid" style={{ gridTemplateColumns: `140px repeat(${n}, ${cell}px)` }}>
+    <div className="corr" ref={wrap}>
+      <div className="corr-grid" style={{ gridTemplateColumns: `150px repeat(${n}, ${cell}px)` }}>
         <span />
         {columns.map((c) => <span key={c} className="corr-colhead" title={c}>{c}</span>)}
         {matrix.map((row, i) => [
@@ -114,12 +124,11 @@ export function CorrHeatmap({ columns, matrix }: { columns: string[]; matrix: (n
             const bg = v === null ? col('grid') : v >= 0 ? colA(1, a) : colA(8, a)
             return <span key={`${i}-${j}`} className="corr-cell" style={{ background: bg, width: cell, height: cell }}
               title={`${columns[i]} × ${columns[j]}: ${v === null ? '—' : v.toFixed(3)}`}>
-              {cell >= 34 && v !== null ? v.toFixed(1) : ''}
+              {cell >= 36 && v !== null ? v.toFixed(1) : ''}
             </span>
           }),
         ])}
       </div>
-      <small className="muted">Pearson correlation. Blue is positive, orange is negative, and darker means stronger. Hover a cell for the value.</small>
     </div>
   )
 }
