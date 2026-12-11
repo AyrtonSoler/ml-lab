@@ -245,7 +245,7 @@ export const api = {
         if (xhr.status >= 200 && xhr.status < 300) resolve(data)
         else reject(new ApiError(xhr.status, data?.detail ?? `HTTP ${xhr.status}`))
       }
-      xhr.onerror = () => reject(new ApiError(0, 'error de red'))
+      xhr.onerror = () => reject(new ApiError(0, 'network error'))
       xhr.send(file)
     })
   },

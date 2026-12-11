@@ -75,8 +75,8 @@ export function NetworkView({ weights, activations }: { weights: Weights | null;
     <figure className="panel-figure">
       <canvas ref={canvas} width={W} height={H} className="wide" />
       <figcaption>
-        Red: azul = peso positivo, naranja = negativo; brillo verde = activación media
-        {dead && dead.some((d) => d > 0) ? ` · neuronas muertas por capa: ${dead.join('% / ')}%` : ''}
+        Blue edges are positive weights, orange are negative. Green glow is the mean activation.
+        {dead && dead.some((d) => d > 0) ? ` · dead neurons per layer: ${dead.join('% / ')}%` : ''}
       </figcaption>
     </figure>
   )
@@ -94,7 +94,7 @@ export function WeightHistograms({ weights }: { weights: Weights | null }) {
               {l.hist.map((h, j) => <span key={j} style={{ height: `${(100 * h) / max}%` }} />)}
             </div>
             <small>
-              capa {i + 1} · {l.shape[1]}→{l.shape[0]} · |W| {l.w_norm.toFixed(2)} · |∇| {l.grad_norm.toExponential(1)}
+              layer {i + 1} · {l.shape[1]}→{l.shape[0]} · |W| {l.w_norm.toFixed(2)} · |∇| {l.grad_norm.toExponential(1)}
             </small>
           </div>
         )

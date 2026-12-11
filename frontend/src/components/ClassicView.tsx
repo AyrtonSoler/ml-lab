@@ -179,26 +179,26 @@ function cross(ctx: CanvasRenderingContext2D, x: number, y: number) {
 
 function caption(p: PointsMsg | null, b: BoundaryMsg | null, c: ClustersMsg | null, o: OverlayMsg | null,
   e: EmbeddingMsg | null): string {
-  if (e) return `${e.method}${e.step > 1 ? ` · iteración ${e.step}` : ''} · color = ${e.labels ? 'etiqueta real' : 'sin etiqueta'}`
-  if (!p) return 'Esperando datos…'
+  if (e) return `${e.method}${e.step > 1 ? ` · iteration ${e.step}` : ''} · color = ${e.labels ? 'true label' : 'no label'}`
+  if (!p) return 'Waiting for data…'
   const parts: string[] = []
   if (p.mode === 'exact') parts.push(`${p.features[0]} vs ${p.features[1]}`)
   if (p.mode === 'pca' && p.explained) {
-    parts.push(`PCA: PC1 ${(100 * p.explained[0]).toFixed(0)} %, PC2 ${(100 * p.explained[1]).toFixed(0)} % de la varianza`)
-    if (b?.cls) parts.push('la frontera es un corte del espacio original por ese plano')
-    if (b?.value) parts.push('el fondo es la predicción sobre ese plano')
+    parts.push(`PCA: PC1 ${(100 * p.explained[0]).toFixed(0)} %, PC2 ${(100 * p.explained[1]).toFixed(0)} % of the variance`)
+    if (b?.cls) parts.push('the boundary is where that plane cuts the original space')
+    if (b?.value) parts.push('the background is the prediction on that plane')
   }
-  if (p.mode === 'curve') parts.push(`${p.features[0]} → predicción`)
+  if (p.mode === 'curve') parts.push(`${p.features[0]} → prediction`)
   if (b?.label) parts.push(b.label)
-  if (c?.centers) parts.push('✕ = centroides · color = cluster asignado')
+  if (c?.centers) parts.push('✕ = centroids · color = assigned cluster')
   if (o) parts.push(`○ = ${o.label} (${o.points.length})`)
-  if (!c) parts.push('○ hueco = validación')
+  if (!c) parts.push('hollow ○ = validation')
   return parts.join(' · ')
 }
 
 function clusterNames(c: ClustersMsg): string[] {
   const ids = [...new Set(c.labels)].sort((a, b) => a - b)
-  return ids.map((k) => (k === -1 ? 'ruido' : `cluster ${k}`))
+  return ids.map((k) => (k === -1 ? 'noise' : `cluster ${k}`))
 }
 
 function Legend({ classes, offset = 0 }: { classes: string[]; offset?: number }) {

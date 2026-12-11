@@ -20,7 +20,7 @@ export function TextView({ ds, full }: { ds: DatasetDetail; full: boolean }) {
       <div>
         <div className="row-controls">
           <button className="small ghost" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>← anterior</button>
-          <span className="muted small">caracteres {offset.toLocaleString()}–{Math.min(total, offset + PAGE).toLocaleString()} de {total.toLocaleString()}</span>
+          <span className="muted small">characters {offset.toLocaleString()}–{Math.min(total, offset + PAGE).toLocaleString()} of {total.toLocaleString()}</span>
           <button className="small ghost" disabled={offset + PAGE >= total} onClick={() => setOffset(offset + PAGE)}>siguiente →</button>
         </div>
         <pre className="textview">{chunk}</pre>
@@ -30,14 +30,14 @@ export function TextView({ ds, full }: { ds: DatasetDetail; full: boolean }) {
   return (
     <div>
       <p className="small">
-        {total.toLocaleString()} caracteres · {p.lines?.toLocaleString()} líneas · {p.words?.toLocaleString()} palabras ·
-        vocabulario de <b>{p.vocab}</b> caracteres
+        {total.toLocaleString()} characters · {p.lines?.toLocaleString()} lines · {p.words?.toLocaleString()} words ·
+        <b>{p.vocab}</b> distinct characters
       </p>
       <p className="muted small">
-        Entropía sin contexto: <b>{p.unigram_bits} bits por carácter</b>. Es lo mejor que logra un modelo que solo cuenta
-        frecuencias; un modelo de lenguaje que aprende el contexto debe quedar por debajo.
+        Entropy without context: <b>{p.unigram_bits} bits per character</b>. That is the best a model can do by counting
+        letter frequencies. A language model that learns context should get below it.
       </p>
-      <h3>Caracteres más frecuentes</h3>
+      <h3>Most common characters</h3>
       <div className="charbars">
         {(p.chars_top ?? []).slice(0, 60).map((c) => (
           <div key={c.ch} title={`${JSON.stringify(c.ch)}: ${c.count.toLocaleString()} (${(100 * c.count / total).toFixed(2)} %)`}>
@@ -46,7 +46,7 @@ export function TextView({ ds, full }: { ds: DatasetDetail; full: boolean }) {
           </div>
         ))}
       </div>
-      <h3>Muestra</h3>
+      <h3>Sample</h3>
       <pre className="textview short">{(p.sample ?? '').slice(0, 1500)}</pre>
     </div>
   )

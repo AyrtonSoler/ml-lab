@@ -78,10 +78,10 @@ export function Scatter({ id, numeric, all, defaultColor }: { id: string; numeri
   return (
     <div className="scatter">
       <div className="row-controls">
-        <label>Eje X<select value={x} onChange={(e) => setX(e.target.value)}>{numeric.map((c) => <option key={c}>{c}</option>)}</select></label>
-        <label>Eje Y<select value={y} onChange={(e) => setY(e.target.value)}>{numeric.map((c) => <option key={c}>{c}</option>)}</select></label>
+        <label>X axis<select value={x} onChange={(e) => setX(e.target.value)}>{numeric.map((c) => <option key={c}>{c}</option>)}</select></label>
+        <label>Y axis<select value={y} onChange={(e) => setY(e.target.value)}>{numeric.map((c) => <option key={c}>{c}</option>)}</select></label>
         <label>Color<select value={color} onChange={(e) => setColor(e.target.value)}>
-          <option value="">(ninguno)</option>{all.map((c) => <option key={c}>{c}</option>)}
+          <option value="">(none)</option>{all.map((c) => <option key={c}>{c}</option>)}
         </select></label>
       </div>
       {error && <p className="error">{error}</p>}
@@ -91,8 +91,8 @@ export function Scatter({ id, numeric, all, defaultColor }: { id: string; numeri
           {data.color?.kind === 'categorical' && data.color.categories.slice(0, 12).map((c, i) => (
             <span key={c}><i style={{ background: rgb(classPalette()[i % classPalette().length]) }} />{c}</span>
           ))}
-          {data.color?.kind === 'continuous' && <span className="ramp">bajo <i className="ramp-bar" /> alto ({color})</span>}
-          <small className="muted">{data.x.length < data.total ? `muestra de ${data.x.length.toLocaleString()} de ${data.total.toLocaleString()} filas` : `${data.total.toLocaleString()} filas`}</small>
+          {data.color?.kind === 'continuous' && <span className="ramp">low <i className="ramp-bar" /> high ({color})</span>}
+          <small className="muted">{data.x.length < data.total ? `sample of ${data.x.length.toLocaleString()} of ${data.total.toLocaleString()} rows` : `${data.total.toLocaleString()} rows`}</small>
         </div>
       )}
     </div>
@@ -119,7 +119,7 @@ export function CorrHeatmap({ columns, matrix }: { columns: string[]; matrix: (n
           }),
         ])}
       </div>
-      <small className="muted">Correlación de Pearson: azul = positiva, naranja = negativa, intensidad = fuerza. Pasa el cursor para ver el valor.</small>
+      <small className="muted">Pearson correlation. Blue is positive, orange is negative, and darker means stronger. Hover a cell for the value.</small>
     </div>
   )
 }

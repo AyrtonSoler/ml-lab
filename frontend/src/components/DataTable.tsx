@@ -61,7 +61,7 @@ export function DataTable({ id, total, columns }: { id: string; total: number; c
       <div className="tbody" style={{ height: VIEW_H }} onScroll={(e) => setScroll(e.currentTarget.scrollTop)}>
         <div style={{ height: total * ROW_H, position: 'relative' }}>{rows}</div>
       </div>
-      <small className="muted">{total.toLocaleString()} filas · {columns.length} columnas · clic en un encabezado para ordenar</small>
+      <small className="muted">{total.toLocaleString()} rows · {columns.length} columns · click a header to sort</small>
     </div>
   )
 }

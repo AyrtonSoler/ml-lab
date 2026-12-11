@@ -77,7 +77,7 @@ export function BoundaryPlayground() {
   function go() {
     setErr(null)
     const list = algos.filter((a) => chosen.has(a.key)).map((a): Cell => ({ algo: a.key, run: null, status: 'pending', points: null, boundary: null, acc: null }))
-    if (!list.length) { setErr('elige al menos un modelo'); return }
+    if (!list.length) { setErr('choose at least one model'); return }
     cellsRef.current = list
     setCells(list)
     setTimeout(() => launch(0), 0)
@@ -88,12 +88,12 @@ export function BoundaryPlayground() {
     <div className="playground">
       <div className="card">
         <div className="row-controls">
-          <label className="inline">Datos
+          <label className="inline">Data
             <select value={dsId} onChange={(e) => setDsId(e.target.value)}>
-              {datasets.map((d) => <option key={d.id} value={d.id}>{d.name} ({d.cols - 1} variables)</option>)}
+              {datasets.map((d) => <option key={d.id} value={d.id}>{d.name} ({d.cols - 1} features)</option>)}
             </select>
           </label>
-          <button onClick={go} disabled={running || !dsId}>▶ Comparar</button>
+          <button onClick={go} disabled={running || !dsId}>▶ Compare</button>
         </div>
         <div className="multi">
           {algos.map((a) => (
@@ -102,16 +102,16 @@ export function BoundaryPlayground() {
             </label>
           ))}
         </div>
-        <p className="muted small">Los mismos puntos con distintos modelos: compara cómo cada uno separa las clases (líneas rectas, escalones,
-          curvas suaves, islas). Con más de 2 variables el plano es una proyección PCA. Los datasets 2D se crean en Datasets → «Crear 2D».</p>
+        <p className="muted small">The same points, several models. Compare how each one splits the classes: straight lines, steps, smooth curves
+          or islands. With more than 2 features the plane is a PCA projection. Make 2D datasets under Data → Create 2D.</p>
         {err && <p className="error small">{err}</p>}
       </div>
       <div className="pg-grid">
         {cells.map((c) => (
           <div key={c.algo} className="card">
             <div className="toolbar"><strong>{algos.find((a) => a.key === c.algo)?.name}</strong><div className="spacer" />
-              {c.acc !== null ? <span className="tag">{(100 * c.acc).toFixed(1)} %</span> : <span className={`pill ${c.status}`}>{c.status === 'pending' ? 'en cola' : c.status}</span>}</div>
-            {c.points ? <ClassicView {...NO_EXTRA} points={c.points} boundary={c.boundary} /> : <div className="empty muted small">{c.error ?? 'esperando…'}</div>}
+              {c.acc !== null ? <span className="tag">{(100 * c.acc).toFixed(1)} %</span> : <span className={`pill ${c.status}`}>{c.status === 'pending' ? 'queued' : c.status}</span>}</div>
+            {c.points ? <ClassicView {...NO_EXTRA} points={c.points} boundary={c.boundary} /> : <div className="empty muted small">{c.error ?? 'waiting…'}</div>}
           </div>
         ))}
       </div>

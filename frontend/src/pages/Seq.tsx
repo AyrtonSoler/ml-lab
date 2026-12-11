@@ -28,27 +28,27 @@ const MODE_OF: Record<string, Mode> = { text: 'text', tabular: 'forecast', image
 
 interface Preset { key: string; name: string; mode: Mode; window?: number; model: Record<string, unknown>; train: Record<string, unknown> }
 const PRESETS: Preset[] = [
-  { key: 'lstm-text', name: 'LSTM de caracteres', mode: 'text', window: 96,
+  { key: 'lstm-text', name: 'Character LSTM', mode: 'text', window: 96,
     model: { arch: 'lstm', hidden: 256, layers: 2, embed: 64, dropout: 0.1 }, train: { lr: 0.003, batch_size: 64, epochs: 10, steps_per_epoch: 300 } },
-  { key: 'gru-text', name: 'GRU chica', mode: 'text', window: 64,
+  { key: 'gru-text', name: 'Small GRU', mode: 'text', window: 64,
     model: { arch: 'gru', hidden: 128, layers: 1, embed: 32, dropout: 0 }, train: { lr: 0.005, batch_size: 64, epochs: 6, steps_per_epoch: 200 } },
   { key: 'gpt', name: 'Mini-GPT', mode: 'text', window: 128,
     model: { arch: 'transformer', hidden: 192, layers: 4, heads: 6, dropout: 0.1 }, train: { lr: 0.001, batch_size: 64, epochs: 10, steps_per_epoch: 400, optimizer: 'adamw', weight_decay: 0.1 } },
-  { key: 'rnn-series', name: 'RNN simple', mode: 'forecast', window: 32,
+  { key: 'rnn-series', name: 'Simple RNN', mode: 'forecast', window: 32,
     model: { arch: 'rnn', hidden: 32, layers: 1, dropout: 0 }, train: { lr: 0.005, batch_size: 64, epochs: 15 } },
   { key: 'gru-series', name: 'GRU', mode: 'forecast', window: 64,
     model: { arch: 'gru', hidden: 64, layers: 1, dropout: 0 }, train: { lr: 0.005, batch_size: 64, epochs: 15 } },
   { key: 'tf-series', name: 'Transformer', mode: 'forecast', window: 64,
     model: { arch: 'transformer', hidden: 64, layers: 2, heads: 4, dropout: 0 }, train: { lr: 0.001, batch_size: 64, epochs: 15 } },
-  { key: 'gru-rows', name: 'GRU fila a fila', mode: 'rows',
+  { key: 'gru-rows', name: 'GRU, row by row', mode: 'rows',
     model: { arch: 'gru', hidden: 128, layers: 1, dropout: 0.1 }, train: { lr: 0.003, batch_size: 128, epochs: 8 } },
-  { key: 'tf-rows', name: 'Transformer de filas', mode: 'rows',
+  { key: 'tf-rows', name: 'Transformer, row by row', mode: 'rows',
     model: { arch: 'transformer', hidden: 96, layers: 3, heads: 4, dropout: 0.1 }, train: { lr: 0.001, batch_size: 128, epochs: 8 } },
 ]
 const MODE_HELP: Record<Mode, string> = {
-  text: 'Modelo de lenguaje por caracteres: aprende a predecir el siguiente carácter y después escribe solo.',
-  forecast: 'Pronóstico: con los últimos N valores de la serie predice el siguiente.',
-  rows: 'Lee cada imagen fila por fila, como una secuencia, y al final dice qué clase es.',
+  text: 'A character-level language model. It learns to predict the next character, then writes on its own.',
+  forecast: 'Forecasting. From the last N values of a series it predicts the next one.',
+  rows: 'Reads each image one row at a time, like a sequence, then says which class it is.',
 }
 
 type Cols = { step: number[]; [k: string]: (number | null)[] }
@@ -212,7 +212,7 @@ export function Seq({ user }: { user: User }) {
       const { run, gpu_lease } = await api.startJob('seq', {
         ...cfg, gpu_priority: gpuPriority, ...(maxRows ? { max_rows: maxRows } : {}), ...(initFrom ? { init_from: initFrom } : {}),
       })
-      if (gpu_lease) setNotice('Se pidió a Ollama que libere la GPU para este entrenamiento.')
+      if (gpu_lease) setNotice('Ollama was asked to free the GPU for this run.')
       await refreshRuns()
       await select(run)
     } catch (e) {
@@ -243,16 +243,16 @@ export function Seq({ user }: { user: User }) {
 
   return (
     <div className="lab">
-      {blocked && <div className="banner warn">⚠ {avail?.message ?? 'El laboratorio no está disponible en este momento'}</div>}
+      {blocked && <div className="banner warn">{avail?.message ?? 'The lab is not available right now'}</div>}
       <main>
         <aside className="nets-aside">
           <section className="card">
-            <h2>Modelo de secuencias</h2>
-            <label>Datos
+            <h2>Sequence model</h2>
+            <label>Data
               <select value={dsId} onChange={(e) => setDsId(e.target.value)} onFocus={loadDatasets}>
-                {datasets.length === 0 && <option value="">Carga uno en la pestaña Datasets</option>}
+                {datasets.length === 0 && <option value="">Add one under Data first</option>}
                 {(['text', 'tabular', 'image'] as const).map((k) => (
-                  <optgroup key={k} label={{ text: 'Texto (modelo de lenguaje)', tabular: 'Tablas (series de tiempo)', image: 'Imágenes (fila por fila)' }[k]}>
+                  <optgroup key={k} label={{ text: 'Text (language model)', tabular: 'Tables (time series)', image: 'Images (row by row)' }[k]}>
                     {datasets.filter((d) => d.kind === k).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
                   </optgroup>
                 ))}
@@ -260,14 +260,14 @@ export function Seq({ user }: { user: User }) {
             </label>
             {mode && <p className="muted small">{MODE_HELP[mode]}</p>}
             {mode === 'forecast' && (
-              <label>Columna a pronosticar
+              <label>Column to forecast
                 <select value={column ?? ''} onChange={(e) => setColumn(e.target.value || null)}>
                   {numericCols.map((c) => <option key={c} value={c}>{c}</option>)}
                 </select>
               </label>
             )}
             {mode && mode !== 'rows' && (
-              <label>{mode === 'text' ? 'Contexto (caracteres que ve a la vez)' : 'Ventana (pasos que ve a la vez)'}
+              <label>{mode === 'text' ? 'Context (characters it sees at once)' : 'Window (steps it sees at once)'}
                 <input type="number" min={4} max={512} value={window} onChange={(e) => setWindow(Number(e.target.value))} />
               </label>
             )}
@@ -280,31 +280,31 @@ export function Seq({ user }: { user: User }) {
             {modelProps && <SchemaForm props={modelProps} values={model} onChange={setModel} />}
             {infer && (
               <p className="muted small">
-                {fmtParams(infer.params)} parámetros · {infer.mode === 'text' ? `${infer.n_in} caracteres distintos`
-                  : infer.mode === 'rows' ? `${infer.block} pasos de ${infer.n_in} valores · ${infer.n_out} clases` : `columna «${infer.column}»`} ·
-                VRAM estimada ~{infer.vram_mib} MiB{infer.free_vram_mib !== null ? ` (libres ${infer.free_vram_mib} de ${infer.total_vram_mib})` : ''}
+                {fmtParams(infer.params)} parameters · {infer.mode === 'text' ? `${infer.n_in} distinct characters`
+                  : infer.mode === 'rows' ? `${infer.block} steps of ${infer.n_in} values · ${infer.n_out} classes` : `column ${infer.column}`} ·
+                about {infer.vram_mib} MiB of GPU memory{infer.free_vram_mib !== null ? ` (${infer.free_vram_mib} of ${infer.total_vram_mib} free)` : ''}
               </p>
             )}
             {infer && infer.free_vram_mib !== null && infer.vram_mib > infer.free_vram_mib - 256 && (
               <p className="warn small">{infer.lease_available
-                ? 'No hay VRAM libre suficiente: al entrenar se pedirá a Ollama que libere la GPU.'
-                : 'No hay VRAM libre suficiente ahora mismo.'}</p>
+                ? 'Not enough free GPU memory. Ollama will be asked to free the GPU when you train.'
+                : 'Not enough free GPU memory right now.'}</p>
             )}
             {inferErr && <p className="error small">{inferErr}</p>}
           </section>
 
           <section className="card">
-            <h2>Entrenamiento</h2>
+            <h2>Training</h2>
             {trainProps && <SchemaForm props={trainProps} values={train} onChange={setTrain} />}
             <details className="more">
-              <summary>Más opciones</summary>
-              <label>{mode === 'text' ? 'Máx. caracteres ÷ 100 (vacío = todo)' : 'Máx. filas (vacío = todas)'}
+              <summary>More settings</summary>
+              <label>{mode === 'text' ? 'Max characters ÷ 100 (empty = all)' : 'Max rows (empty = all)'}
                 <input type="number" min={100} max={200000} step={100} value={maxRows ?? ''}
                   onChange={(e) => setMaxRows(e.target.value ? Number(e.target.value) : null)} />
               </label>
-              <label>Continuar desde los pesos de
+              <label>Start from the weights of
                 <select value={initFrom ?? ''} onChange={(e) => setInitFrom(e.target.value || null)}>
-                  <option value="">— desde cero —</option>
+                  <option value="">nothing (random start)</option>
                   {runs.filter((r) => r.status === 'done' || r.status === 'stopped').map((r) => (
                     <option key={r.id} value={r.id}>{r.id.slice(0, 6)} · {describeRun(r)} · {headline(r)}</option>
                   ))}
@@ -312,16 +312,16 @@ export function Seq({ user }: { user: User }) {
               </label>
               {user.role === 'admin' && infer?.lease_available && (
                 <label className="check"><input type="checkbox" checked={gpuPriority} onChange={(e) => setGpuPriority(e.target.checked)} />
-                  Liberar la GPU de Ollama aunque haya VRAM libre</label>
+                  Ask Ollama to free the GPU even if there is room</label>
               )}
             </details>
             {error && <p className="error">{error}</p>}
-            <button onClick={start} disabled={blocked || !dsId || !infer} title={blocked ? avail?.message ?? '' : ''}>▶ Entrenar</button>
+            <button onClick={start} disabled={blocked || !dsId || !infer} title={blocked ? avail?.message ?? '' : ''}>Train</button>
           </section>
 
           <section className="card runs">
             <h2>Runs</h2>
-            {runs.length === 0 && <p className="muted small">Aún no hay modelos de secuencias.</p>}
+            {runs.length === 0 && <p className="muted small">No sequence models yet.</p>}
             <ul>
               {runs.map((r) => (
                 <li key={r.id} className={r.id === selected ? 'active' : ''} onClick={() => select(r.id)}>
@@ -342,15 +342,15 @@ export function Seq({ user }: { user: User }) {
         <section className="live">
           {tab === 'compare' && (
             <div className="card">
-              <div className="toolbar"><h2>Comparación</h2><div className="spacer" />
-                {run && <button className="small ghost" onClick={() => setTab('run')}>← volver al run</button>}</div>
+              <div className="toolbar"><h2>Comparison</h2><div className="spacer" />
+                {run && <button className="small ghost" onClick={() => setTab('run')}>Back to the run</button>}</div>
               <CompareView runs={compareRuns} label={(r) => `${r.id.slice(0, 6)} ${describeRun(r)}`} />
             </div>
           )}
           {tab === 'run' && !run && (
             <div className="empty muted">
-              Elige datos y una plantilla, o un run para verlo. Hay datasets integrados para empezar: «Sumas» y «Código Python» (texto),
-              «Ondas» y «Clima» (series) y los dígitos (fila por fila).
+              Pick data and a template, then press Train. Built-in datasets to start with: Sums and Python code
+              for text, Waves and Synthetic weather for forecasting, and the digit images for row-by-row reading.
             </div>
           )}
           {tab === 'run' && run && (
@@ -362,24 +362,24 @@ export function Seq({ user }: { user: User }) {
                 <div className="spacer" />
                 {ACTIVE.has(run.status) && (
                   <>
-                    <label className="inline small" title="Cambia el learning rate sin reiniciar">lr
+                    <label className="inline small" title="Change the learning rate without restarting. Press Enter to apply.">lr
                       <input type="number" step="any" min={0} style={{ width: 90 }} value={liveLr ?? currentLr ?? ''}
                         onChange={(e) => setLiveLr(Number(e.target.value))}
                         onKeyDown={(e) => { if (e.key === 'Enter' && liveLr) api.control(run.id, 'set', { lr: liveLr }).catch((x) => setError(describeError(x))) }} />
                     </label>
                     {run.status === 'paused'
-                      ? <button className="small" onClick={() => api.control(run.id, 'resume').catch((e) => setError(describeError(e)))}>▶ Reanudar</button>
-                      : <button className="small" onClick={() => api.control(run.id, 'pause').catch((e) => setError(describeError(e)))}>⏸ Pausar</button>}
-                    <button className="small danger" onClick={() => api.control(run.id, 'stop').catch((e) => setError(describeError(e)))}>■ Detener</button>
+                      ? <button className="small" onClick={() => api.control(run.id, 'resume').catch((e) => setError(describeError(e)))}>Resume</button>
+                      : <button className="small" onClick={() => api.control(run.id, 'pause').catch((e) => setError(describeError(e)))}>Pause</button>}
+                    <button className="small danger" onClick={() => api.control(run.id, 'stop').catch((e) => setError(describeError(e)))}>Stop</button>
                   </>
                 )}
                 {!ACTIVE.has(run.status) && (
                   <>
-                    <button className="small ghost" onClick={() => loadRunConfig(run)} title="Copia la configuración al editor">Editar copia</button>
+                    <button className="small ghost" onClick={() => loadRunConfig(run)} title="Copy these settings into the form">Edit a copy</button>
                     {(run.status === 'done' || run.status === 'stopped') && (
                       <>
                         <button className="small ghost" onClick={() => { loadRunConfig(run); setInitFrom(run.id) }}>Seguir entrenando</button>
-                        <a className="button small ghost" href={api.checkpointUrl(run.id)} download>⬇ Pesos</a>
+                        <a className="button small ghost" href={api.checkpointUrl(run.id)} download>Weights</a>
                       </>
                     )}
                     <RunActions run={run} onDeleted={() => { setSelected(null); refreshRuns() }} />
@@ -387,31 +387,31 @@ export function Seq({ user }: { user: User }) {
                 )}
               </div>
               {notice && <div className="card warn small">{notice}</div>}
-              {run.status === 'failed' && <div className="card error">{String(run.summary?.error ?? error ?? 'falló')}</div>}
+              {run.status === 'failed' && <div className="card error">{String(run.summary?.error ?? error ?? 'failed')}</div>}
               {logs.length > 0 && ACTIVE.has(run.status) && <div className="card small muted">{logs[logs.length - 1]}</div>}
               {series.length > 0 && (
-                <div className="card"><LiveChart title={runMode === 'text' ? 'Bits por carácter (menos es mejor)' : runMode === 'rows' ? 'Pérdida (izq.) y exactitud (der.)' : 'Error cuadrático (normalizado) y RMSE'}
+                <div className="card"><LiveChart title={runMode === 'text' ? 'Bits per character (lower is better)' : runMode === 'rows' ? 'Loss and accuracy' : 'Squared error (normalized) and RMSE'}
                   series={series.filter((s) => runMode !== 'text' || !s.key.endsWith('_loss'))} data={cols.current} version={version} /></div>
               )}
               {runMode === 'text' && (live.generate || ACTIVE.has(run.status)) && (
-                <div className="card"><h3>Lo que escribe ahora {live.generate && <span className="muted small">(paso {live.generate.step})</span>}</h3>
+                <div className="card"><h3>What it writes now {live.generate && <span className="muted small">(step {live.generate.step})</span>}</h3>
                   {live.generate ? <pre className="textview short"><span className="muted">{live.generate.prompt}</span>{live.generate.text}</pre>
-                    : <p className="muted small">Esperando…</p>}
+                    : <p className="muted small">Waiting…</p>}
                 </div>
               )}
               {runMode === 'text' && (run.status === 'done' || run.status === 'stopped') && (
-                <div className="card"><h2>Probar el modelo</h2>
+                <div className="card"><h2>Try the model</h2>
                   <GeneratePanel runId={run.id} defaultPrompt={live.generate?.prompt ?? ''} />
                 </div>
               )}
-              {runMode === 'forecast' && <div className="card"><h3>Pronóstico sobre validación</h3><ForecastView msg={live.forecast} /></div>}
+              {runMode === 'forecast' && <div className="card"><h3>Forecast on validation data</h3><ForecastView msg={live.forecast} /></div>}
               {runArch === 'transformer' ? (
-                <div className="card"><h3>Atención</h3><AttentionView msg={live.attention} /></div>
+                <div className="card"><h3>Attention</h3><AttentionView msg={live.attention} /></div>
               ) : runArch && (
-                <div className="card"><h3>Memoria de la red mientras lee</h3><HiddenView msg={live.hidden} /></div>
+                <div className="card"><h3>The network's memory as it reads</h3><HiddenView msg={live.hidden} /></div>
               )}
               {runMode === 'text' && live.embedding && (
-                <div className="card"><h3>Mapa de caracteres <span className="muted small">— el embedding en 2D: los caracteres que cumplen roles parecidos quedan cerca</span></h3>
+                <div className="card"><h3>Character map <span className="muted small">The embedding in 2D. Characters with similar roles end up close together.</span></h3>
                   <EmbeddingView msg={live.embedding} /></div>
               )}
               {report && <SeqReport report={report} />}
@@ -424,36 +424,36 @@ export function Seq({ user }: { user: User }) {
 }
 
 function SeqReport({ report }: { report: Record<string, any> }) {
-  if (report.type === 'rows') return <div className="card"><h2>Evaluación (mejores pesos)</h2><EvalReport report={report as any} /></div>
+  if (report.type === 'rows') return <div className="card"><h2>Evaluation (best weights)</h2><EvalReport report={report as any} /></div>
   if (report.type === 'text') {
     const s = report.splits
     return (
-      <div className="card"><h2>Evaluación</h2>
+      <div className="card"><h2>Evaluation</h2>
         <table className="metrics">
-          <thead><tr><th /><th>bits / carácter</th><th>perplejidad</th></tr></thead>
+          <thead><tr><th /><th>bits / character</th><th>perplexity</th></tr></thead>
           <tbody>
-            <tr><td>sin contexto (solo frecuencias)</td><td>{report.unigram_bits}</td><td>{Math.pow(2, report.unigram_bits).toFixed(2)}</td></tr>
-            {(['train', 'val'] as const).map((k) => <tr key={k}><td>{k === 'train' ? 'entrenamiento' : 'validación'}</td><td><b>{s[k].bpc}</b></td><td>{s[k].perplexity}</td></tr>)}
+            <tr><td>no context (letter counts only)</td><td>{report.unigram_bits}</td><td>{Math.pow(2, report.unigram_bits).toFixed(2)}</td></tr>
+            {(['train', 'val'] as const).map((k) => <tr key={k}><td>{k === 'train' ? 'training' : 'validation'}</td><td><b>{s[k].bpc}</b></td><td>{s[k].perplexity}</td></tr>)}
           </tbody>
         </table>
-        <p className="muted small">La perplejidad es “entre cuántos caracteres duda en promedio”. Si validación queda muy por encima de entrenamiento, el modelo memorizó.
-          Vocabulario: {report.vocab} caracteres · {fmtParams(report.params)} parámetros · {report.seconds} s.</p>
-        <h3>Muestra al terminar</h3>
+        <p className="muted small">Perplexity is roughly how many characters it hesitates between on average. If validation is far above training, the model memorized.
+          Vocabulary: {report.vocab} characters · {fmtParams(report.params)} parameters · {report.seconds} s.</p>
+        <h3>Sample at the end</h3>
         <pre className="textview short"><span className="muted">{report.sample?.prompt}</span>{report.sample?.text}</pre>
       </div>
     )
   }
   const rows = Object.entries(report.splits ?? {}) as [string, Record<string, number>][]
   return (
-    <div className="card"><h2>Evaluación de «{report.column}»</h2>
+    <div className="card"><h2>Evaluation of {report.column}</h2>
       <table className="metrics">
-        <thead><tr><th /><th>RMSE</th><th>MAE</th><th>R²</th><th title="Predecir que mañana es igual a hoy">RMSE ingenuo</th><th>puntos</th></tr></thead>
+        <thead><tr><th /><th>RMSE</th><th>MAE</th><th>R²</th><th title="Predict that tomorrow equals today">naive RMSE</th><th>points</th></tr></thead>
         <tbody>{rows.map(([k, v]) => (
-          <tr key={k}><td>{k === 'val' ? 'validación' : 'prueba'}</td><td><b>{v.rmse}</b></td><td>{v.mae}</td><td>{v.r2}</td>
+          <tr key={k}><td>{k === 'val' ? 'validation' : 'test'}</td><td><b>{v.rmse}</b></td><td>{v.mae}</td><td>{v.r2}</td>
             <td className={v.rmse < v.naive_rmse ? 'good' : 'bad'}>{v.naive_rmse}</td><td>{v.n}</td></tr>
         ))}</tbody>
       </table>
-      <p className="muted small">El “ingenuo” repite el último valor. Un modelo útil debe tener menos error que él; con series muy suaves es difícil de superar.</p>
+      <p className="muted small">The naive forecast repeats the last value. A useful model has to beat it, which is hard on very smooth series.</p>
     </div>
   )
 }

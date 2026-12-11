@@ -57,8 +57,8 @@ export function ArchView({ rows, input, stats, selected, onSelect }: {
   const h = (s: number) => 24 + 96 * Math.log10(s + 1) / (maxLog || 1)
   return (
     <div className="arch">
-      <div className="arch-block input" style={{ height: h(sizes[0]) }} title="entrada">
-        <span>entrada</span><small>{fmtShape(input)}</small>
+      <div className="arch-block input" style={{ height: h(sizes[0]) }} title="input">
+        <span>input</span><small>{fmtShape(input)}</small>
       </div>
       {rows.map((r, i) => {
         const n = i + 1
@@ -71,10 +71,10 @@ export function ArchView({ rows, input, stats, selected, onSelect }: {
           <button key={r.path} className={`arch-block${selected === n ? ' sel' : ''}`} disabled={isHead}
             style={{ height: h(sizes[i + 1]), borderColor: col(info.color) }}
             onClick={() => onSelect(n)}
-            title={`${info.name} → ${fmtShape(r.shape)} · ${fmtParams(r.params)} parámetros${a ? `\nmuertas ${(100 * dead).toFixed(0)} %` : ''}${a?.saturated !== undefined ? ` · saturadas ${(100 * sat).toFixed(0)} %` : ''}`}>
+            title={`${info.name} → ${fmtShape(r.shape)} · ${fmtParams(r.params)} parameters${a ? `\ndead ${(100 * dead).toFixed(0)}%` : ''}${a?.saturated !== undefined ? ` · saturated ${(100 * sat).toFixed(0)}%` : ''}`}>
             {dead > 0.01 && <i className="tint dead" style={{ height: `${100 * dead}%` }} />}
             {sat > 0.01 && <i className="tint sat" style={{ height: `${100 * sat}%` }} />}
-            <span>{isHead ? 'salida' : `${r.path} ${info.name.split(' ')[0].toLowerCase()}`}</span>
+            <span>{isHead ? 'output' : `${r.path} ${info.name.split(' ')[0].toLowerCase()}`}</span>
             <small>{fmtShape(r.shape)}</small>
           </button>
         )
@@ -98,21 +98,21 @@ function MiniHist({ h, color }: { h: Hist | null; color: string }) {
 }
 
 export function GradientFlow({ stats }: { stats: LayersMsg | null }) {
-  if (!stats) return <p className="muted small">Las estadísticas por capa aparecen al entrenar.</p>
+  if (!stats) return <p className="muted small">Per-layer stats show up once training starts.</p>
   const vals = stats.layers.map((l) => l.g_norm).filter((v) => v > 0)
   const lo = Math.log10(Math.min(...vals, 1e-8)), hi = Math.log10(Math.max(...vals, 1e-8))
   const pos = (v: number) => v > 0 ? (Math.log10(v) - lo) / ((hi - lo) || 1) : 0
   return (
     <div className="gradflow">
       {stats.layers.map((l) => (
-        <div key={l.path} className="imp-row" title={`‖∇W‖ = ${l.g_norm.toExponential(2)} · ‖W‖ = ${l.w_norm.toFixed(2)} · paso/peso = ${l.update_ratio.toExponential(1)}`}>
+        <div key={l.path} className="imp-row" title={`‖∇W‖ = ${l.g_norm.toExponential(2)} · ‖W‖ = ${l.w_norm.toFixed(2)} · update/weight = ${l.update_ratio.toExponential(1)}`}>
           <span className="imp-name">{l.path}</span>
           <span className="imp-bar"><i style={{ width: `${8 + 92 * pos(l.g_norm)}%` }} /></span>
           <span className="imp-val">{l.g_norm.toExponential(1)}</span>
         </div>
       ))}
-      <p className="muted small">Norma del gradiente por capa (escala log). Si cae mucho hacia la entrada: gradiente que se desvanece;
-        si crece: explota. Paso/peso ideal ≈ 1e-3.</p>
+      <p className="muted small">Gradient norm per layer, on a log scale. If it shrinks a lot toward the input, the gradient is vanishing;
+        if it grows, it is exploding. A healthy update/weight ratio is around 1e-3.</p>
     </div>
   )
 }
@@ -120,23 +120,23 @@ export function GradientFlow({ stats }: { stats: LayersMsg | null }) {
 export function LayerDetail({ stats, path }: { stats: LayersMsg | null; path: string | null }) {
   const l = stats?.layers.find((x) => x.path === path)
   const a = path ? stats?.activations[path] : undefined
-  if (!stats || !path) return <p className="muted small">Haz clic en una capa del diagrama.</p>
+  if (!stats || !path) return <p className="muted small">Click a layer in the diagram.</p>
   return (
     <div className="layer-detail">
       {l ? (
         <div className="grid2">
-          <div><h3>Pesos {fmtShape(l.shape)}</h3><MiniHist h={l.w} color={col('c1')} /></div>
-          <div><h3>Gradientes</h3><MiniHist h={l.g} color={col('c8')} /></div>
+          <div><h3>Weights {fmtShape(l.shape)}</h3><MiniHist h={l.w} color={col('c1')} /></div>
+          <div><h3>Gradients</h3><MiniHist h={l.g} color={col('c8')} /></div>
         </div>
-      ) : <p className="muted small">Esta capa no tiene pesos.</p>}
+      ) : <p className="muted small">This layer has no weights.</p>}
       <table className="metrics">
         <tbody>
           {l && <tr><td>‖W‖</td><td>{l.w_norm.toFixed(3)}</td></tr>}
           {l && <tr><td>‖∇W‖</td><td>{l.g_norm.toExponential(2)}</td></tr>}
-          {l && <tr><td title="lr·‖∇W‖ / ‖W‖: cuánto cambia la capa por paso">paso / peso</td><td>{l.update_ratio.toExponential(1)}</td></tr>}
-          {a && <tr><td title="Unidades (o canales) que no se activan con ningún ejemplo del lote">neuronas muertas</td><td>{(100 * a.dead).toFixed(1)} %</td></tr>}
-          {a?.saturated !== undefined && <tr><td title="Valores en la zona plana de tanh/sigmoid: el gradiente casi no pasa">saturadas</td><td>{(100 * a.saturated).toFixed(1)} %</td></tr>}
-          {a && <tr><td>activación media ± desv.</td><td>{a.mean.toFixed(3)} ± {a.std.toFixed(3)}</td></tr>}
+          {l && <tr><td title="lr·‖∇W‖ / ‖W‖, how much the layer changes per step">update / weight</td><td>{l.update_ratio.toExponential(1)}</td></tr>}
+          {a && <tr><td title="Units (or channels) that stay at zero for every example in the batch">dead neurons</td><td>{(100 * a.dead).toFixed(1)} %</td></tr>}
+          {a?.saturated !== undefined && <tr><td title="Values on the flat part of tanh or sigmoid, where almost no gradient gets through">saturated</td><td>{(100 * a.saturated).toFixed(1)} %</td></tr>}
+          {a && <tr><td>mean activation ± std</td><td>{a.mean.toFixed(3)} ± {a.std.toFixed(3)}</td></tr>}
         </tbody>
       </table>
     </div>
@@ -145,20 +145,20 @@ export function LayerDetail({ stats, path }: { stats: LayersMsg | null; path: st
 
 /* ---------------------------------------------------------------------------------------------- inspection */
 export function InspectView({ msg, probe, onPick }: { msg: InspectMsg | null; probe: ProbeMsg | null; onPick?: () => void }) {
-  if (!msg) return <p className="muted small">Elige una capa para ver qué produce con un ejemplo de validación.</p>
+  if (!msg) return <p className="muted small">Pick a layer to see what it outputs for one validation example.</p>
   if (msg.maps && msg.map_hw) {
     const [h, w] = msg.map_hw
     return (
       <div>
         <div className="maps-row">
-          {probe && <figure><Pixels b64={probe.pixels[0]} h={probe.shape[0]} w={probe.shape[1]} c={probe.shape[2]} size={84} /><figcaption className="muted small">entrada</figcaption></figure>}
+          {probe && <figure><Pixels b64={probe.pixels[0]} h={probe.shape[0]} w={probe.shape[1]} c={probe.shape[2]} size={84} /><figcaption className="muted small">input</figcaption></figure>}
           <div className="maps">
             {msg.maps.map((m, i) => <Pixels key={i} b64={m} h={h} w={w} size={Math.max(40, Math.min(84, 640 / Math.sqrt(msg.maps!.length)))} colormap title={`canal ${i + 1}`} />)}
           </div>
         </div>
         <p className="muted small" onClick={onPick}>
-          Capa {msg.layer}: {msg.maps.length} de {msg.channels} mapas de activación ({h}×{w}). Cada mapa muestra dónde detecta
-          su patrón ese canal (claro = activación alta).
+          Layer {msg.layer}: {msg.maps.length} of {msg.channels} activation maps ({h}×{w}). Each map shows where that channel
+          finds its pattern. Bright means a high activation.
         </p>
       </div>
     )
@@ -168,8 +168,8 @@ export function InspectView({ msg, probe, onPick }: { msg: InspectMsg | null; pr
     return (
       <div>
         <Pixels b64={msg.matrix} h={rows} w={cols} size={Math.min(900, cols * 7)} colormap />
-        <p className="muted small">Capa {msg.layer}: activaciones de {rows} ejemplos (filas) × {cols} de {msg.units} neuronas (columnas).
-          Columnas siempre oscuras = neuronas que no responden.</p>
+        <p className="muted small">Layer {msg.layer}: activations of {rows} examples (rows) × {cols} of {msg.units} neurons (columns).
+          A column that stays dark is a neuron that never fires.</p>
       </div>
     )
   }
@@ -181,10 +181,10 @@ export function FiltersView({ msg }: { msg: FiltersMsg | null }) {
   return (
     <div>
       <div className="maps">
-        {msg.filters.map((f, i) => <Pixels key={i} b64={f} h={msg.k} w={msg.k} c={msg.channels} size={36} title={`filtro ${i + 1}`} />)}
+        {msg.filters.map((f, i) => <Pixels key={i} b64={f} h={msg.k} w={msg.k} c={msg.channels} size={36} title={`filter ${i + 1}`} />)}
       </div>
-      <p className="muted small">{msg.filters.length} de {msg.total} filtros de la primera convolución ({msg.k}×{msg.k}). Gris = 0;
-        claro y oscuro = pesos positivos y negativos. Al entrenar pasan de ruido a detectores de bordes y colores.</p>
+      <p className="muted small">{msg.filters.length} of {msg.total} filters in the first convolution ({msg.k}×{msg.k}). Gray is 0, light and dark
+        are positive and negative weights. During training they turn from noise into edge and color detectors.</p>
     </div>
   )
 }
@@ -216,10 +216,10 @@ export function Mistakes({ m, classes }: { m: { shape: number[]; pixels: string[
   const name = (k: number) => classes?.[k] ?? String(k)
   return (
     <div className="card">
-      <h3>Errores más seguros ({m.total_wrong} de {m.total} mal clasificados)</h3>
+      <h3>Most confident mistakes ({m.total_wrong} of {m.total} misclassified)</h3>
       <div className="samples">
         {m.pixels.map((p, i) => (
-          <figure key={i} className="bad" title={`real: ${name(m.label[i])} · predicho: ${name(m.pred[i])} (${Math.round(100 * m.conf[i])} %)`}>
+          <figure key={i} className="bad" title={`actual: ${name(m.label[i])} · predicted: ${name(m.pred[i])} (${Math.round(100 * m.conf[i])} %)`}>
             <Pixels b64={p} h={h} w={w} c={c} size={52} />
             <figcaption>{name(m.pred[i])} <small>≠ {name(m.label[i])}</small></figcaption>
           </figure>

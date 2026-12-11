@@ -51,23 +51,23 @@ export function CompareView({ runs, label }: { runs: Run[]; label: (r: Run) => s
       const r = runs.find((x) => x.id === p.id)!
       ser.push({ key: p.id, label: label(r), color: COLORS[i % COLORS.length] })
     })
-    return { cols: out, series: ser, xName: useEpoch ? 'época' : 'paso' }
+    return { cols: out, series: ser, xName: useEpoch ? 'epoch' : 'step' }
   }, [runs, data, metric, label])
 
-  if (runs.length < 2) return <p className="muted small">Marca 2 o más runs en la lista para compararlos.</p>
+  if (runs.length < 2) return <p className="muted small">Tick 2 or more runs in the list to compare them.</p>
   return (
     <div>
       <div className="row-controls">
-        <label>Métrica
+        <label>Metric
           <select value={metric} onChange={(e) => setMetric(e.target.value)}>
             {metrics.map((m) => <option key={m}>{m}</option>)}
           </select>
         </label>
         <span className="muted small">eje x: {xName}</span>
       </div>
-      <LiveChart key={series.map((s) => s.key).join() + metric} title={`${metric} por run`} series={series} data={cols} version={series.length} />
+      <LiveChart key={series.map((s) => s.key).join() + metric} title={`${metric} by run`} series={series} data={cols} version={series.length} />
       <table className="metrics">
-        <thead><tr><th>Run</th><th>Resultado</th><th>Config</th></tr></thead>
+        <thead><tr><th>Run</th><th>Result</th><th>Config</th></tr></thead>
         <tbody>
           {runs.map((r, i) => (
             <tr key={r.id}>
@@ -93,6 +93,6 @@ function summaryText(r: Run): string {
 function configText(r: Run): string {
   const t = (r.config.train ?? {}) as Record<string, unknown>
   const g = (r.config.graph as { layers?: unknown[] } | undefined)?.layers?.length
-  return [g !== undefined ? `${g} capas` : '', t.optimizer, t.lr !== undefined ? `lr ${t.lr}` : '',
-    t.batch_size !== undefined ? `lote ${t.batch_size}` : '', t.epochs !== undefined ? `${t.epochs} ép.` : ''].filter(Boolean).join(' · ')
+  return [g !== undefined ? `${g} layers` : '', t.optimizer, t.lr !== undefined ? `lr ${t.lr}` : '',
+    t.batch_size !== undefined ? `batch ${t.batch_size}` : '', t.epochs !== undefined ? `${t.epochs} ep.` : ''].filter(Boolean).join(' · ')
 }

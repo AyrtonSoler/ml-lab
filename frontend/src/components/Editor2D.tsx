@@ -8,9 +8,9 @@ const EXT = 1.2
 type Pt = { x: number; y: number; label: number }
 
 const GENERATORS: [string, string][] = [
-  ['moons', 'Lunas'], ['circles', 'Círculos'], ['spirals', 'Espirales'], ['blobs', 'Nubes (blobs)'],
-  ['xor', 'XOR'], ['gaussian', 'Cuantiles gaussianos'], ['linear', 'Separable lineal'],
-  ['sine', 'Regresión: seno'], ['line', 'Regresión: recta'],
+  ['moons', 'Moons'], ['circles', 'Circles'], ['spirals', 'Spirals'], ['blobs', 'Blobs'],
+  ['xor', 'XOR'], ['gaussian', 'Gaussian quantiles'], ['linear', 'Linearly separable'],
+  ['sine', 'Regression: sine'], ['line', 'Regression: line'],
 ]
 
 export function Editor2D({ onCreated }: { onCreated: (ds: DatasetRow) => void }) {
@@ -91,8 +91,8 @@ export function Editor2D({ onCreated }: { onCreated: (ds: DatasetRow) => void })
   return (
     <div className="editor2d">
       <div className="tabs small-tabs">
-        <button className={mode === 'draw' ? 'tab active' : 'tab'} onClick={() => setMode('draw')}>Dibujar</button>
-        <button className={mode === 'generate' ? 'tab active' : 'tab'} onClick={() => setMode('generate')}>Generador</button>
+        <button className={mode === 'draw' ? 'tab active' : 'tab'} onClick={() => setMode('draw')}>Draw</button>
+        <button className={mode === 'generate' ? 'tab active' : 'tab'} onClick={() => setMode('generate')}>Generate</button>
       </div>
       <div className="row">
         {mode === 'draw' ? (
@@ -102,7 +102,7 @@ export function Editor2D({ onCreated }: { onCreated: (ds: DatasetRow) => void })
               onMouseLeave={() => { drag.current = false }} onMouseMove={(e) => drag.current && brush > 1 && paint(e)}
               onContextMenu={(e) => e.preventDefault()} />
             <div className="editor-side">
-              <span className="muted small">Clase (teclas 1–5)</span>
+              <span className="muted small">Class (keys 1–5)</span>
               <div className="classpick">
                 {classPalette().map((c, i) => (
                   <button key={i} className={`swatch ${cls === i ? 'active' : ''}`} style={{ background: rgb(c) }} onClick={() => setCls(i)}>
@@ -110,31 +110,31 @@ export function Editor2D({ onCreated }: { onCreated: (ds: DatasetRow) => void })
                   </button>
                 ))}
               </div>
-              <label>Pincel: {brush} punto{brush > 1 ? 's' : ''}
+              <label>Brush: {brush} point{brush > 1 ? 's' : ''}
                 <input type="range" min={1} max={12} value={brush} onChange={(e) => setBrush(Number(e.target.value))} /></label>
-              <p className="muted small">Clic: agrega puntos · con pincel &gt; 1 puedes arrastrar · Shift+clic o clic derecho: borra</p>
-              <button className="ghost small" onClick={() => setPoints([])}>Limpiar</button>
-              <span className="muted small">{points.length} puntos</span>
+              <p className="muted small">Click to add points. With a brush above 1 you can drag. Shift+click or right-click erases.</p>
+              <button className="ghost small" onClick={() => setPoints([])}>Clear</button>
+              <span className="muted small">{points.length} points</span>
             </div>
           </>
         ) : (
           <div className="grid2 gen-form">
-            <label>Generador
+            <label>Generator
               <select value={gen.generator} onChange={(e) => setGen({ ...gen, generator: e.target.value })}>
                 {GENERATORS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
               </select></label>
-            <label>Puntos<input type="number" min={10} max={20000} value={gen.points} onChange={(e) => setGen({ ...gen, points: Number(e.target.value) })} /></label>
+            <label>Points<input type="number" min={10} max={20000} value={gen.points} onChange={(e) => setGen({ ...gen, points: Number(e.target.value) })} /></label>
             {['spirals', 'blobs', 'gaussian'].includes(gen.generator) && (
-              <label>Clases<input type="number" min={2} max={5} value={gen.classes} onChange={(e) => setGen({ ...gen, classes: Number(e.target.value) })} /></label>
+              <label>Classes<input type="number" min={2} max={5} value={gen.classes} onChange={(e) => setGen({ ...gen, classes: Number(e.target.value) })} /></label>
             )}
-            <label>Ruido<input type="number" step={0.05} min={0} max={1} value={gen.noise} onChange={(e) => setGen({ ...gen, noise: Number(e.target.value) })} /></label>
-            <label>Semilla<input type="number" min={0} value={gen.seed} onChange={(e) => setGen({ ...gen, seed: Number(e.target.value) })} /></label>
+            <label>Noise<input type="number" step={0.05} min={0} max={1} value={gen.noise} onChange={(e) => setGen({ ...gen, noise: Number(e.target.value) })} /></label>
+            <label>Seed<input type="number" min={0} value={gen.seed} onChange={(e) => setGen({ ...gen, seed: Number(e.target.value) })} /></label>
           </div>
         )}
       </div>
       <div className="row-controls">
-        <label>Nombre<input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} /></label>
-        <button onClick={save} disabled={mode === 'draw' && points.length < 4}>Guardar dataset</button>
+        <label>Name<input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} /></label>
+        <button onClick={save} disabled={mode === 'draw' && points.length < 4}>Save dataset</button>
       </div>
       {error && <p className="error">{error}</p>}
     </div>

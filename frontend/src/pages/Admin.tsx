@@ -3,12 +3,12 @@ import { api, type AdminUser, type AuditEntry, type Availability, type Invite } 
 
 const when = (t: number | null) => (t ? new Date(t * 1000).toLocaleString() : '—')
 const ACTION: Record<string, string> = {
-  'login.ok': 'entró', 'login.failed': 'intento fallido', 'login.blocked': 'bloqueado por intentos',
-  'invite.redeemed': 'usó una invitación', 'invite.failed': 'invitación inválida', 'admin.invite': 'creó invitación',
-  'admin.invite_revoke': 'revocó invitación', 'admin.user': 'cambió un usuario', 'admin.unavailable': 'interruptor "No disponible"',
-  'job.start': 'lanzó un trabajo', 'job.time_limit': 'trabajo detenido por tiempo', 'run.delete': 'borró un run',
-  'run.export': 'exportó un modelo', 'dataset.upload': 'subió un dataset', 'dataset.builtin': 'agregó un dataset',
-  'dataset.delete': 'borró un dataset',
+  'login.ok': 'signed in', 'login.failed': 'failed sign-in', 'login.blocked': 'blocked after failed sign-ins',
+  'invite.redeemed': 'used an invitation', 'invite.failed': 'invalid invitation', 'admin.invite': 'created an invitation',
+  'admin.invite_revoke': 'revoked an invitation', 'admin.user': 'changed a user', 'admin.unavailable': 'switched guest training',
+  'job.start': 'started a job', 'job.time_limit': 'job stopped at the time limit', 'run.delete': 'deleted a run',
+  'run.export': 'exported a model', 'dataset.upload': 'uploaded a dataset', 'dataset.builtin': 'added a built-in dataset',
+  'dataset.delete': 'deleted a dataset',
 }
 
 /** Admin only: who can enter, what they did, and whether guests may train right now. */
@@ -51,52 +51,52 @@ export function Admin() {
       {error && <div className="banner error" onClick={() => setError(null)}>{error}</div>}
 
       <section className="card">
-        <h2>Disponibilidad para invitados</h2>
+        <h2>Guest training</h2>
         <p className={avail?.guest_allowed ? 'ok' : 'warn'}>
-          {avail?.guest_allowed ? 'Los invitados pueden entrenar ahora.' : `Los invitados no pueden entrenar ahora (${reasonText(avail?.reason)}).`}
+          {avail?.guest_allowed ? 'Guests can train right now.' : `Guests cannot train right now: ${reasonText(avail?.reason)}.`}
         </p>
         <label className="switch">
           <input type="checkbox" checked={unavailable} onChange={(e) => act(api.admin.setUnavailable(e.target.checked))} />
-          No disponible (aunque no estés usando la PC)
+          Block guest training, even when the PC is idle
         </label>
         <p className="muted small">
-          También se bloquea sola mientras usas la PC, hay un juego abierto o tienes un trabajo en marcha. Los trabajos
-          de invitados en curso se pausan y siguen solos al liberarse.
+          It also blocks itself while you use the PC, a game is running, or you have a job running. Guest jobs
+          that are already running pause, and resume on their own once it frees up.
         </p>
       </section>
 
       <section className="card">
-        <h2>Invitar</h2>
+        <h2>Invite someone</h2>
         <div className="row">
-          <label>Nota <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={80} placeholder="para quién es" /></label>
-          <label>Vence en
+          <label>Note <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={80} placeholder="who it is for" /></label>
+          <label>Expires in
             <select value={hours} onChange={(e) => setHours(Number(e.target.value))}>
-              <option value={24}>1 día</option><option value={72}>3 días</option><option value={168}>1 semana</option>
-              <option value={336}>2 semanas</option>
+              <option value={24}>1 day</option><option value={72}>3 days</option><option value={168}>1 week</option>
+              <option value={336}>2 weeks</option>
             </select>
           </label>
-          <button onClick={invite}>Crear invitación</button>
+          <button onClick={invite}>Create invitation</button>
         </div>
         {link && (
           <div className="invite-link">
-            <p className="small">Enlace de un solo uso. Se muestra <strong>solo esta vez</strong>; mándalo por un canal privado:</p>
+            <p className="small">A single-use link. It is shown <strong>only this once</strong>, so send it through a private channel:</p>
             <code>{link}</code>
             <button className="small" onClick={() => navigator.clipboard.writeText(link).then(() => setCopied(true))}>
-              {copied ? '✓ Copiado' : 'Copiar'}</button>
-            <p className="muted small">Quien lo abra necesita además acceso de red al laboratorio (ver docs/compartir.md).</p>
+              {copied ? 'Copied' : 'Copy'}</button>
+            <p className="muted small">Whoever opens it also needs network access to the lab (see docs/sharing.md).</p>
           </div>
         )}
         {invites.length > 0 && (
           <table className="table">
-            <thead><tr><th>Nota</th><th>Creada</th><th>Vence</th><th>Estado</th><th /></tr></thead>
+            <thead><tr><th>Note</th><th>Created</th><th>Expires</th><th>State</th><th /></tr></thead>
             <tbody>
               {invites.map((i) => (
                 <tr key={i.id}>
                   <td>{i.note || <span className="muted">—</span>}</td>
                   <td>{when(i.created_at)}</td>
                   <td>{when(i.expires_at)}</td>
-                  <td>{i.state === 'used' ? `usada por ${i.used_by ?? '?'}` : STATE[i.state]}</td>
-                  <td>{i.state === 'open' && <button className="small ghost" onClick={() => act(api.admin.revoke(i.id))}>Revocar</button>}</td>
+                  <td>{i.state === 'used' ? `used by ${i.used_by ?? '?'}` : STATE[i.state]}</td>
+                  <td>{i.state === 'open' && <button className="small ghost" onClick={() => act(api.admin.revoke(i.id))}>Revoke</button>}</td>
                 </tr>
               ))}
             </tbody>
@@ -105,14 +105,14 @@ export function Admin() {
       </section>
 
       <section className="card">
-        <h2>Usuarios</h2>
+        <h2>Users</h2>
         <table className="table">
-          <thead><tr><th>Usuario</th><th>Rol</th><th>Último acceso</th><th>Sesiones</th><th>Runs</th><th>En curso</th><th>Datos</th><th /></tr></thead>
+          <thead><tr><th>User</th><th>Role</th><th>Last sign-in</th><th>Sessions</th><th>Runs</th><th>Running</th><th>Data</th><th /></tr></thead>
           <tbody>
             {users.map((u) => (
               <tr key={u.id} className={u.disabled ? 'muted' : ''}>
-                <td>{u.username}{u.disabled && ' (desactivado)'}</td>
-                <td>{u.role === 'admin' ? 'admin' : 'invitado'}</td>
+                <td>{u.username}{u.disabled && ' (disabled)'}</td>
+                <td>{u.role === 'admin' ? 'admin' : 'guest'}</td>
                 <td>{when(u.last_login)}</td>
                 <td>{u.sessions}</td>
                 <td>{u.runs}</td>
@@ -120,11 +120,11 @@ export function Admin() {
                 <td>{u.storage_mb} MB</td>
                 <td className="actions">
                   {u.role !== 'admin' && (u.disabled
-                    ? <button className="small ghost" onClick={() => act(api.admin.patchUser(u.id, { disabled: false }))}>Activar</button>
+                    ? <button className="small ghost" onClick={() => act(api.admin.patchUser(u.id, { disabled: false }))}>Enable</button>
                     : <button className="small ghost danger-text" title="Cierra sus sesiones y detiene sus trabajos"
-                        onClick={() => act(api.admin.patchUser(u.id, { disabled: true }))}>Desactivar</button>)}
+                        onClick={() => act(api.admin.patchUser(u.id, { disabled: true }))}>Disable</button>)}
                   {u.sessions > 0 && u.role !== 'admin' && (
-                    <button className="small ghost" onClick={() => act(api.admin.patchUser(u.id, { logout: true }))}>Cerrar sesiones</button>
+                    <button className="small ghost" onClick={() => act(api.admin.patchUser(u.id, { logout: true }))}>Sign out everywhere</button>
                   )}
                 </td>
               </tr>
@@ -132,16 +132,16 @@ export function Admin() {
           </tbody>
         </table>
         <p className="muted small">
-          Cuotas de invitados: {String(conf.max_jobs_per_user ?? '—')} trabajo(s) a la vez, hasta {String(conf.guest_job_minutes ?? '—')} min
-          cada uno, {String(conf.guest_max_runs ?? '—')} runs guardados, {String(conf.storage_mb_user ?? '—')} MB de datasets
-          (subidas de hasta {String(conf.max_upload_mb_user ?? '—')} MB). Se cambian con variables MLLAB_* en el .env.
+          Guest limits: {String(conf.max_jobs_per_user ?? '—')} job(s) at a time, up to {String(conf.guest_job_minutes ?? '—')} min
+          each, {String(conf.guest_max_runs ?? '—')} saved runs, {String(conf.storage_mb_user ?? '—')} MB of datasets
+          (uploads up to {String(conf.max_upload_mb_user ?? '—')} MB). Change them with the MLLAB_* variables in .env.
         </p>
       </section>
 
       <section className="card">
-        <h2>Actividad <button className="small ghost" onClick={refresh}>↻</button></h2>
+        <h2>Activity <button className="small ghost" onClick={refresh}>↻</button></h2>
         <table className="table audit">
-          <thead><tr><th>Cuándo</th><th>Quién</th><th>Qué</th><th>Detalle</th></tr></thead>
+          <thead><tr><th>When</th><th>Who</th><th>What</th><th>Details</th></tr></thead>
           <tbody>
             {audit.map((a, i) => (
               <tr key={i} className={a.action.includes('failed') || a.action.includes('blocked') ? 'warn' : ''}>
@@ -158,11 +158,11 @@ export function Admin() {
   )
 }
 
-const STATE: Record<string, string> = { open: 'abierta', revoked: 'revocada', expired: 'vencida', used: 'usada' }
+const STATE: Record<string, string> = { open: 'open', revoked: 'revoked', expired: 'expired', used: 'used' }
 
 function reasonText(r: string | null | undefined): string {
-  return ({ unavailable: 'interruptor "No disponible"', game: 'juego abierto', presence: 'estás usando la PC',
-    'owner-lab': 'tienes un trabajo en marcha' } as Record<string, string>)[r ?? ''] ?? r ?? ''
+  return ({ unavailable: 'the block switch is on', game: 'a game is running', presence: 'you are using the PC',
+    'owner-lab': 'you have a job running' } as Record<string, string>)[r ?? ''] ?? r ?? ''
 }
 
 function detailText(d: Record<string, unknown>): string {

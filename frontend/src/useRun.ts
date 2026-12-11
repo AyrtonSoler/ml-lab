@@ -101,7 +101,7 @@ export function useRuns(kinds: string[], channels: string[], seriesFor: (keys: s
   const start = useCallback(async (kind: string, config: Record<string, unknown>) => {
     setError(null)
     const { run, gpu_lease } = await api.startJob(kind, config)
-    if (gpu_lease) setNotice('Se pidió a Ollama que libere la GPU para este entrenamiento.')
+    if (gpu_lease) setNotice('Ollama was asked to free the GPU for this run.')
     await refreshRuns()
     await select(run)
     return run

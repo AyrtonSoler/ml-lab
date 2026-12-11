@@ -14,8 +14,8 @@ import { TreeView, type TreeMsg } from '../components/TreeView'
 const CHANNELS = ['points', 'boundary', 'clusters', 'tree', 'overlay', 'embedding']
 const ACTIVE = new Set(['queued', 'running', 'paused'])
 const FAMILIES: Record<string, string> = {
-  regression: 'Regresión', classification: 'Clasificación', supervised: 'Clasificación y regresión',
-  clustering: 'Clustering', dimred: 'Reducción de dimensión',
+  regression: 'Regression', classification: 'Classification', supervised: 'Classification and regression',
+  clustering: 'Clustering', dimred: 'Dimensionality reduction',
 }
 const SERIES_COLORS = ['c8', 'c2', 'c1', 'c3', 'c7', 'c4', 'c6', 'c5']
 const SCORE_KEYS = /(acc|r2|explained|cumulative|auc|f1)$/
@@ -156,7 +156,7 @@ export function Classic({ user }: { user: User }) {
   const runAlgo = run ? algos.find((a) => a.key === run.config.algo) : undefined
   const targetTask = ds?.profile.target?.name === target ? ds?.profile.target?.task : undefined
   const mismatch = algo && targetTask && !algo.tasks.includes(targetTask)
-    ? `${algo.name} no sirve para ${targetTask === 'classification' ? 'clasificación' : 'regresión'}` : null
+    ? `${algo.name} does not do ${targetTask}. Pick another algorithm or another target.` : null
   const needsTarget = algo && !algo.tasks.includes('none') && ds?.kind === 'tabular' && !target
 
   const grouped = useMemo(() => {
@@ -167,26 +167,26 @@ export function Classic({ user }: { user: User }) {
 
   return (
     <div className="lab">
-      {blocked && <div className="banner warn">⚠ {avail?.message ?? 'El laboratorio no está disponible en este momento'}</div>}
+      {blocked && <div className="banner warn">⚠ {avail?.message ?? 'The lab is not available right now'}</div>}
       <main>
         <aside>
           <section className="card">
-            <h2>ML clásico</h2>
+            <h2>Classic ML</h2>
             <label>Dataset
               <select value={dsId} onChange={(e) => setDsId(e.target.value)} onFocus={loadDatasets}>
-                {datasets.length === 0 && <option value="">Carga uno en la pestaña Datasets</option>}
-                {datasets.map((d) => <option key={d.id} value={d.id}>{d.name} · {d.kind === 'image' ? 'imágenes' : 'tabla'} ({d.rows})</option>)}
+                {datasets.length === 0 && <option value="">Add one under Data first</option>}
+                {datasets.map((d) => <option key={d.id} value={d.id}>{d.name} · {d.kind === 'image' ? 'images' : 'table'} ({d.rows})</option>)}
               </select>
             </label>
             {ds?.kind === 'tabular' && (
-              <label>Objetivo (lo que se predice)
+              <label>Target (what to predict)
                 <select value={target ?? ''} onChange={(e) => setTarget(e.target.value || null)}>
-                  <option value="">— ninguno (solo clustering / reducción) —</option>
+                  <option value="">None (clustering or projection only)</option>
                   {ds.profile.columns?.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
                 </select>
               </label>
             )}
-            <label>Algoritmo
+            <label>Algorithm
               <select value={algoKey} onChange={(e) => setAlgoKey(e.target.value)}>
                 {Object.entries(grouped).map(([fam, list]) => (
                   <optgroup key={fam} label={FAMILIES[fam] ?? fam}>
@@ -197,41 +197,41 @@ export function Classic({ user }: { user: User }) {
             </label>
             {algo && <p className="muted small">{algo.description}</p>}
             {mismatch && <p className="error">{mismatch}</p>}
-            {needsTarget && <p className="error">Este algoritmo necesita una columna objetivo.</p>}
+            {needsTarget && <p className="error">This algorithm needs a target column.</p>}
 
             {algo && <SchemaForm props={algo.schema.properties} values={params} onChange={setParams} />}
 
             <details className="more">
-              <summary>Datos y ritmo</summary>
+              <summary>Data and speed</summary>
               <div className="grid2">
-                <label>Validación<input type="number" min={0} max={0.4} step={0.05} value={split.val}
+                <label>Validation<input type="number" min={0} max={0.4} step={0.05} value={split.val}
                   onChange={(e) => setSplit({ ...split, val: Number(e.target.value) })} /></label>
-                <label>Prueba<input type="number" min={0} max={0.5} step={0.05} value={split.test}
+                <label>Test<input type="number" min={0} max={0.5} step={0.05} value={split.test}
                   onChange={(e) => setSplit({ ...split, test: Number(e.target.value) })} /></label>
-                <label>Escalado
+                <label>Scaling
                   <select value={split.scaling} onChange={(e) => setSplit({ ...split, scaling: e.target.value })}>
-                    <option value="standard">estandarizar</option><option value="minmax">min–max</option>
-                    <option value="robust">robusto</option><option value="none">ninguno</option>
+                    <option value="standard">standardize</option><option value="minmax">min–max</option>
+                    <option value="robust">robust</option><option value="none">none</option>
                   </select>
                 </label>
-                <label>Máx. filas<input type="number" min={100} max={200000} step={1000} value={maxRows}
+                <label>Max rows<input type="number" min={100} max={200000} step={1000} value={maxRows}
                   onChange={(e) => setMaxRows(Number(e.target.value))} /></label>
               </div>
-              <label>Pausa entre pasos: {delay ?? algo?.default_delay_ms ?? 0} ms
+              <label>Pause between steps: {delay ?? algo?.default_delay_ms ?? 0} ms
                 <input type="range" min={0} max={1500} step={10} value={delay ?? algo?.default_delay_ms ?? 0}
                   onChange={(e) => setDelay(Number(e.target.value))} />
               </label>
-              <p className="muted small">El escalado se ajusta solo con entrenamiento. La pausa no cambia el resultado: solo
-                hace visible cada paso.</p>
+              <p className="muted small">Scaling is fitted on the training split only. The pause does not change the result;
+                it only slows things down so you can see each step.</p>
             </details>
             {error && <p className="error">{error}</p>}
             <button onClick={start} disabled={blocked || !dsId || !algo || !!needsTarget}
-              title={blocked ? avail?.message ?? '' : ''}>▶ Entrenar</button>
+              title={blocked ? avail?.message ?? '' : ''}>Train</button>
           </section>
 
           <section className="card runs">
             <h2>Runs</h2>
-            {runs.length === 0 && <p className="muted small">Aún no hay entrenamientos clásicos.</p>}
+            {runs.length === 0 && <p className="muted small">No runs yet.</p>}
             <ul>
               {runs.map((r) => (
                 <li key={r.id} className={r.id === selected ? 'active' : ''} onClick={() => select(r.id)}>
@@ -247,7 +247,7 @@ export function Classic({ user }: { user: User }) {
         </aside>
 
         <section className="live">
-          {!run && <div className="empty muted">Elige dataset y algoritmo, o un run para verlo.</div>}
+          {!run && <div className="empty muted">Pick a dataset and an algorithm, then press Train. Or open a run from the list.</div>}
           {run && (
             <>
               <div className="card toolbar">
@@ -258,23 +258,23 @@ export function Classic({ user }: { user: User }) {
                 {ACTIVE.has(run.status) && (
                   <>
                     {run.status === 'paused'
-                      ? <button className="small" onClick={() => api.control(run.id, 'resume').catch((e) => setError(describeError(e)))}>▶ Reanudar</button>
-                      : <button className="small" onClick={() => api.control(run.id, 'pause').catch((e) => setError(describeError(e)))}>⏸ Pausar</button>}
-                    <button className="small danger" onClick={() => api.control(run.id, 'stop').catch((e) => setError(describeError(e)))}>■ Detener</button>
+                      ? <button className="small" onClick={() => api.control(run.id, 'resume').catch((e) => setError(describeError(e)))}>Resume</button>
+                      : <button className="small" onClick={() => api.control(run.id, 'pause').catch((e) => setError(describeError(e)))}>Pause</button>}
+                    <button className="small danger" onClick={() => api.control(run.id, 'stop').catch((e) => setError(describeError(e)))}>Stop</button>
                   </>
                 )}
                 <RunActions run={run} onDeleted={() => { setSelected(null); refreshRuns() }} />
               </div>
-              {run.status === 'failed' && <div className="card error">{String(run.summary?.error ?? error ?? 'falló')}</div>}
+              {run.status === 'failed' && <div className="card error">{String(run.summary?.error ?? error ?? 'failed')}</div>}
               {logs.length > 0 && ACTIVE.has(run.status) && <div className="card small muted">{logs[logs.length - 1]}</div>}
               {series.length > 0 && (
                 <div className="card"><LiveChart title={chartTitle(runAlgo)} series={series} data={cols.current} version={version} /></div>
               )}
               <div className="row">
                 <div className="card"><ClassicView {...vis} /></div>
-                {vis.tree && <div className="card grow"><h3>Árbol</h3><TreeView tree={vis.tree} classes={vis.points?.classes ?? null} /></div>}
+                {vis.tree && <div className="card grow"><h3>Tree</h3><TreeView tree={vis.tree} classes={vis.points?.classes ?? null} /></div>}
               </div>
-              {report && <div className="card"><h2>Evaluación</h2><EvalReport report={report} /></div>}
+              {report && <div className="card"><h2>Evaluation</h2><EvalReport report={report} /></div>}
             </>
           )}
         </section>
@@ -292,13 +292,13 @@ function seriesFor(keys: string[]): Series[] {
 
 function chartTitle(a: ClassicAlgo | undefined): string {
   switch (a?.key) {
-    case 'knn': return 'Exactitud / R² según k (eje x = k)'
-    case 'tree': return 'Métricas por profundidad (eje x = profundidad)'
-    case 'random_forest': return 'Métricas según número de árboles'
-    case 'kmeans': return 'Inercia por iteración'
-    case 'pca': return 'Varianza explicada por componente'
-    case 'tsne': return 'Divergencia KL por iteración'
-    default: return a?.family === 'supervised' ? 'Métricas por ronda' : 'Entrenamiento'
+    case 'knn': return 'Accuracy or R² for each k'
+    case 'tree': return 'Metrics by depth'
+    case 'random_forest': return 'Metrics by number of trees'
+    case 'kmeans': return 'Inertia per iteration'
+    case 'pca': return 'Variance explained per component'
+    case 'tsne': return 'KL divergence per iteration'
+    default: return a?.family === 'supervised' ? 'Metrics per round' : 'Training'
   }
 }
 

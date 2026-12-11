@@ -2,7 +2,7 @@ import type { ColumnProfile } from '../api'
 import { fmt } from './DataTable'
 
 const KIND_LABEL: Record<string, string> = {
-  numeric: 'numérica', categorical: 'categórica', boolean: 'booleana', text: 'texto', datetime: 'fecha',
+  numeric: 'number', categorical: 'category', boolean: 'yes/no', text: 'text', datetime: 'date',
 }
 
 export function ColumnCards({ columns, rows, target, onTarget }: {
@@ -17,20 +17,20 @@ export function ColumnCards({ columns, rows, target, onTarget }: {
             <span className="tag">{KIND_LABEL[c.kind] ?? c.kind}</span>
           </div>
           <small className="muted">
-            {c.unique.toLocaleString()} únicos
-            {c.missing > 0 && <span className="warn-text"> · {c.missing.toLocaleString()} faltantes ({((100 * c.missing) / rows).toFixed(1)}%)</span>}
+            {c.unique.toLocaleString()} distinct
+            {c.missing > 0 && <span className="warn-text"> · {c.missing.toLocaleString()} missing ({((100 * c.missing) / rows).toFixed(1)}%)</span>}
           </small>
           {c.hist && <MiniHist counts={c.hist.counts} />}
           {c.hist && (
             <small className="muted stats">
-              mín {fmt(c.min!)} · med {fmt(c.median!)} · máx {fmt(c.max!)}<br />
-              media {fmt(c.mean!)} · σ {fmt(c.std ?? 0)}
+              min {fmt(c.min!)} · median {fmt(c.median!)} · max {fmt(c.max!)}<br />
+              mean {fmt(c.mean!)} · σ {fmt(c.std ?? 0)}
             </small>
           )}
           {c.top && <TopValues top={c.top} others={c.others ?? 0} />}
           {onTarget && (c.name === target
-            ? <small className="ok-text">● objetivo</small>
-            : <button className="ghost small" onClick={() => onTarget(c.name)}>usar como objetivo</button>)}
+            ? <small className="ok-text">● target</small>
+            : <button className="ghost small" onClick={() => onTarget(c.name)}>use as target</button>)}
         </div>
       ))}
     </div>
@@ -58,7 +58,7 @@ function TopValues({ top, others }: { top: { value: string; count: number }[]; o
         </div>
       ))}
       {(top.length > 6 || others > 0) && (
-        <small className="muted">+ {top.length - 6 > 0 ? `${top.length - 6} valores` : ''}{others ? ` (${others.toLocaleString()} filas más)` : ''}</small>
+        <small className="muted">+ {top.length - 6 > 0 ? `${top.length - 6} more values` : ''}{others ? ` (${others.toLocaleString()} more rows)` : ''}</small>
       )}
     </div>
   )

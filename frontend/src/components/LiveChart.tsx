@@ -34,6 +34,8 @@ export function LiveChart({ title, series, data, version, height = 220, legend =
       ],
       series: [{ label: 'step' }, ...series.map((s) => ({ label: s.label, stroke: resolveColor(s.color), width: s.width ?? 1.6, scale: s.scale ?? 'y', spanGaps: true }))],
       legend: { show: legend, live: true },
+      // When the cursor is not over the plot, the legend shows the latest values instead of "--".
+      hooks: { setLegend: [(u) => { if (u.cursor.idx == null) showLast(u) }], ready: [showLast] },
     }
     plot.current = new uPlot(opts, [data.step, ...series.map((s) => data[s.key] ?? [])], el)
     const ro = new ResizeObserver(() => plot.current?.setSize({ width: el.clientWidth, height }))
@@ -45,9 +47,31 @@ export function LiveChart({ title, series, data, version, height = 220, legend =
   useEffect(() => {
     cancelAnimationFrame(frame.current)
     frame.current = requestAnimationFrame(() => {
-      plot.current?.setData([data.step, ...series.map((s) => data[s.key] ?? [])])
+      const u = plot.current
+      if (!u) return
+      u.setData([data.step, ...series.map((s) => data[s.key] ?? [])])
+      if (u.cursor.idx == null) requestAnimationFrame(() => showLast(u))
     })
   }, [version, data, series])
 
   return <div ref={box} className="chart" />
+}
+
+// Write each series' latest value into the legend (training and validation are logged at different steps,
+// so there is no single step to point the legend at).
+function showLast(u: uPlot) {
+  const rows = u.root.querySelectorAll<HTMLElement>('.u-legend .u-series')
+  u.data.forEach((col, si) => {
+    const cell = rows[si]?.querySelector<HTMLElement>('.u-value')
+    if (!cell) return
+    let v: number | null | undefined = null
+    for (let i = col.length - 1; i >= 0; i--) if (col[i] != null) { v = col[i]; break }
+    cell.textContent = v == null ? '' : fmt(v)
+  })
+}
+
+function fmt(v: number): string {
+  const a = Math.abs(v)
+  if (a !== 0 && (a < 1e-3 || a >= 1e5)) return v.toExponential(2)
+  return String(+v.toPrecision(4))
 }

@@ -3,7 +3,7 @@ import {
   api, ApiError, LiveSocket, type Availability, type DatasetDetail, type DatasetRow, type InferResult, type JsonSchemaProp,
   type NetGraph, type Run, type ServerMsg, type User,
 } from '../api'
-import { useOpenRun } from '../nav'
+import { go, useOpenRun } from '../nav'
 import { ClassicView, type BoundaryMsg, type PointsMsg } from '../components/ClassicView'
 import { CompareView } from '../components/CompareView'
 import { EvalReport } from '../components/EvalReport'
@@ -16,7 +16,6 @@ import {
 import { RunActions } from '../components/RunActions'
 import { SchemaForm, schemaDefaults } from '../components/SchemaForm'
 import { SearchView, type TrialRec, type TrialsMsg } from '../components/SearchView'
-import { col } from '../theme'
 
 const CHANNELS = ['points', 'boundary', 'layers', 'inspect', 'filters', 'probe', 'samples', 'trials']
 const OPTIMIZERS = ['sgd', 'momentum', 'adam', 'adamw', 'rmsprop']
@@ -24,6 +23,7 @@ const ACTIVATIONS = ['relu', 'leaky_relu', 'gelu', 'silu', 'tanh', 'elu']
 const ACTIVE = new Set(['queued', 'running', 'paused', 'waiting-gpu'])
 const LOSS_COLORS: Record<string, string> = { train_loss: 'c8', val_loss: 'c2', train_acc: 'c1', val_acc: 'c3', val_r2: 'c3', lr: 'c7' }
 const HIDDEN = new Set(['epoch', 'elapsed', 'lr'])
+const BASIC_TRAIN = ['epochs', 'lr', 'optimizer', 'batch_size']
 
 type Cols = { step: number[]; [k: string]: (number | null)[] }
 interface Live {
@@ -55,6 +55,10 @@ export function Nets({ user }: { user: User }) {
   const [selected, setSelected] = useState<string | null>(null)
   const [compare, setCompare] = useState<Set<string>>(new Set())
   const [tab, setTab] = useState<'run' | 'compare'>('run')
+  const [side, setSide] = useState<'setup' | 'runs'>('setup')
+  const [runView, setRunView] = useState<'progress' | 'inside' | 'results' | null>(null)
+  const [loadedFrom, setLoadedFrom] = useState<string | null>(null)
+  const wantTarget = useRef<string | null | undefined>(undefined)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [logs, setLogs] = useState<string[]>([])
@@ -90,7 +94,8 @@ export function Nets({ user }: { user: User }) {
     if (!dsId) { setDs(null); return }
     api.dataset(dsId).then((d) => {
       setDs(d)
-      setTarget(d.meta.target ?? null)
+      setTarget(wantTarget.current !== undefined ? wantTarget.current : d.meta.target ?? null)
+      wantTarget.current = undefined
       // switching between tables and images: start from a matching template
       setGraph((g) => {
         const wantImage = d.kind === 'image'
@@ -167,7 +172,7 @@ export function Nets({ user }: { user: User }) {
     if (selected) socket.unsubscribe(selected)
     cols.current = { step: [] }
     setSeries([]); setVersion((v) => v + 1); setLive(NO_LIVE); setReport(null); setLogs([]); setError(null); setNotice(null)
-    setRunInfer(null); setInspect(null); setLiveLr(null); setTab('run')
+    setRunInfer(null); setInspect(null); setLiveLr(null); setTab('run'); setRunView(null)
     setSelected(runId)
     selectedRef.current = runId
     socket.subscribe(runId, CHANNELS)
@@ -178,6 +183,7 @@ export function Nets({ user }: { user: User }) {
         .then((x) => selectedRef.current === runId && setRunInfer(x)).catch(() => {})
       loadHistory(runId)
       if (!ACTIVE.has(r.status)) fetchReport(runId)
+      if (r.kind === 'nn') loadRunConfig(r)
     }
   }
 
@@ -194,7 +200,7 @@ export function Nets({ user }: { user: User }) {
         graph, dataset: dsId, train, recipe, gpu_priority: gpuPriority,
         ...(maxRows ? { max_rows: maxRows } : {}), ...(initFrom ? { init_from: initFrom } : {}),
       })
-      if (gpu_lease) setNotice('Se pidió a Ollama que libere la GPU para este entrenamiento.')
+      if (gpu_lease) setNotice('Ollama was asked to free the GPU for this run.')
       await refreshRuns()
       await select(run)
     } catch (e) {
@@ -237,14 +243,32 @@ export function Nets({ user }: { user: User }) {
     setGraph(g)
     setTrain(t2)
     setDsId(String(r.config.dataset))
-    setNotice(`Configuración de la prueba #${t.n} copiada al editor: ajusta las épocas y entrena.`)
+    setLoadedFrom(null)
+    setSide('setup')
+    setNotice(`Trial #${t.n} settings are now in the form. Set the epochs and press Train.`)
   }
 
+  // The form always shows the settings of the run you are looking at; Train starts a new run from them.
   function loadRunConfig(r: Run) {
     setGraph(r.config.graph as NetGraph)
-    setTrain({ ...train, ...(r.config.train as Record<string, unknown>) })
+    setTrain((t) => ({ ...t, ...(r.config.train as Record<string, unknown>) }))
+    const tgt = (r.config.recipe as { target?: string } | undefined)?.target ?? null
+    if (String(r.config.dataset) !== dsId) wantTarget.current = tgt
+    else setTarget(tgt)
     setDsId(String(r.config.dataset))
+    setMaxRows((r.config.max_rows as number | undefined) ?? null)
+    setInitFrom(null)
+    setLoadedFrom(r.id)
   }
+
+  function resetForm() {
+    const p = PRESETS.find((x) => x.for === (ds?.kind === 'image' ? 'image' : 'tabular')) ?? PRESETS[0]
+    setGraph(structuredClone(p.graph))
+    if (trainSchema) setTrain({ ...schemaDefaults(trainSchema), ...p.train })
+    setMaxRows(null); setInitFrom(null); setLoadedFrom(null)
+  }
+
+  const dsName = (r: Run) => datasets.find((d) => d.id === r.config.dataset)?.name ?? String(r.config.dataset ?? '')
 
   const run = runs.find((r) => r.id === selected) ?? null
   const blocked = avail ? !avail.you_can_train : false
@@ -254,211 +278,267 @@ export function Nets({ user }: { user: User }) {
   const compareRuns = runs.filter((r) => compare.has(r.id))
   const isImageRun = !!live.probe || run?.config.dataset !== undefined && datasets.find((d) => d.id === run?.config.dataset)?.kind === 'image'
   const currentLr = [...(cols.current.lr ?? [])].reverse().find((v) => v !== null) ?? null
+  const lossSeries = series.filter((x) => x.key.endsWith('loss'))
+  const scoreSeries = series.filter((x) => !x.key.endsWith('loss'))
+  const vramShort = infer?.ok && infer.free_vram_mib !== null && infer.vram_mib > infer.free_vram_mib - 256
+  const canTrain = !blocked && !!dsId && !!infer?.ok
+  const view = runView ?? (run && !ACTIVE.has(run.status) ? 'results' : 'progress')
 
   return (
     <div className="lab">
-      {blocked && <div className="banner warn">⚠ {avail?.message ?? 'El laboratorio no está disponible en este momento'}</div>}
-      <main>
-        <aside className="nets-aside">
-          <section className="card">
-            <h2>Red neuronal</h2>
-            <label>Dataset
-              <select value={dsId} onChange={(e) => setDsId(e.target.value)} onFocus={loadDatasets}>
-                {datasets.length === 0 && <option value="">Carga uno en la pestaña Datasets</option>}
-                {datasets.map((d) => <option key={d.id} value={d.id}>{d.name} · {d.kind === 'image' ? 'imágenes' : 'tabla'} ({d.rows})</option>)}
-              </select>
-            </label>
-            {ds?.kind === 'tabular' && (
-              <label>Objetivo (lo que se predice)
-                <select value={target ?? ''} onChange={(e) => setTarget(e.target.value || null)}>
-                  <option value="">— elige una columna —</option>
-                  {ds.profile.columns?.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
-                </select>
-              </label>
-            )}
-            <div className="presets">
-              <span className="muted small">Plantillas:</span>
-              {PRESETS.filter((p) => !ds || p.for === 'any' || p.for === ds.kind).map((p) => (
-                <button key={p.key} className="chip" onClick={() => { setGraph(structuredClone(p.graph)); setTrain((t) => ({ ...t, ...p.train })) }}>{p.name}</button>
-              ))}
-            </div>
-            <LayerEditor graph={graph} onChange={setGraph} infer={infer} />
-            {infer?.ok && (
-              <p className="muted small">
-                {fmtParams(infer.params)} parámetros · {infer.task === 'classification' ? 'clasificación' : 'regresión'} ·
-                VRAM estimada ~{infer.vram_mib} MiB{infer.free_vram_mib !== null ? ` (libres ${infer.free_vram_mib} de ${infer.total_vram_mib})` : ''}
-              </p>
-            )}
-            {infer?.ok && infer.free_vram_mib !== null && infer.vram_mib > infer.free_vram_mib - 256 && (
-              <p className="warn small">{infer.lease_available
-                ? 'No hay VRAM libre suficiente: al entrenar se pedirá a Ollama que libere la GPU.'
-                : 'No hay VRAM libre suficiente ahora mismo.'}</p>
-            )}
-          </section>
+      {blocked && <div className="banner warn">{avail?.message ?? 'The lab is not available right now'}</div>}
+      <div className="bench">
+        <aside className="bench-side">
+          <div className="side-tabs" role="tablist">
+            <button role="tab" aria-selected={side === 'setup'} className={side === 'setup' ? 'on' : ''} onClick={() => setSide('setup')}>Setup</button>
+            <button role="tab" aria-selected={side === 'runs'} className={side === 'runs' ? 'on' : ''} onClick={() => setSide('runs')}>
+              Runs <span className="count">{runs.length}</span></button>
+          </div>
 
-          <section className="card">
-            <h2>Entrenamiento</h2>
-            {trainSchema && <SchemaForm props={trainSchema} values={train} onChange={setTrain} />}
-            <details className="more">
-              <summary>Más opciones</summary>
-              <label>Máx. filas (vacío = todas)
-                <input type="number" min={100} max={200000} step={1000} value={maxRows ?? ''}
-                  onChange={(e) => setMaxRows(e.target.value ? Number(e.target.value) : null)} />
-              </label>
-              <label>Continuar desde los pesos de
-                <select value={initFrom ?? ''} onChange={(e) => setInitFrom(e.target.value || null)}>
-                  <option value="">— desde cero —</option>
-                  {runs.filter((r) => r.kind === 'nn' && (r.status === 'done' || r.status === 'stopped')).map((r) => (
-                    <option key={r.id} value={r.id}>{r.id.slice(0, 6)} · {headline(r)}</option>
-                  ))}
-                </select>
-              </label>
-              {user.role === 'admin' && infer?.ok && infer.lease_available && (
-                <label className="check"><input type="checkbox" checked={gpuPriority} onChange={(e) => setGpuPriority(e.target.checked)} />
-                  Liberar la GPU de Ollama aunque haya VRAM libre</label>
+          {side === 'setup' && (
+            <div className="side-body">
+              {loadedFrom && (
+                <p className="synced">Settings from run <code>{loadedFrom.slice(0, 6)}</code>
+                  <button className="link inline" onClick={resetForm}>Start fresh</button></p>
               )}
-            </details>
-            {error && <p className="error">{error}</p>}
-            <button onClick={start} disabled={blocked || !dsId || !infer?.ok} title={blocked ? avail?.message ?? '' : ''}>▶ Entrenar</button>
-          </section>
+              <section>
+                <h3>Data</h3>
+                <label>Dataset
+                  <select value={dsId} onChange={(e) => setDsId(e.target.value)} onFocus={loadDatasets}>
+                    {datasets.length === 0 && <option value="">No datasets yet</option>}
+                    {datasets.map((d) => <option key={d.id} value={d.id}>{d.name} · {d.kind === 'image' ? 'images' : 'table'} ({d.rows.toLocaleString()})</option>)}
+                  </select>
+                </label>
+                {ds?.kind === 'tabular' && (
+                  <label>Target (what to predict)
+                    <select value={target ?? ''} onChange={(e) => setTarget(e.target.value || null)}>
+                      <option value="">Choose a column</option>
+                      {ds.profile.columns?.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
+                    </select>
+                  </label>
+                )}
+              </section>
 
-          <section className="card">
-            <details>
-              <summary><strong>Búsqueda de hiperparámetros</strong> <span className="muted small">(Optuna)</span></summary>
-              <p className="muted small">Entrena varias veces esta red con valores distintos y se queda con la de menor pérdida de
-                validación. Lo que no marques se queda como en “Entrenamiento”.</p>
-              <div className="grid2">
-                <label>Pruebas<input type="number" min={2} max={200} value={search.n_trials} onChange={(e) => setSearch({ ...search, n_trials: Number(e.target.value) })} /></label>
-                <label>Épocas por prueba<input type="number" min={1} max={100} value={search.trial_epochs} onChange={(e) => setSearch({ ...search, trial_epochs: Number(e.target.value) })} /></label>
-              </div>
-              <label className="check"><input type="checkbox" checked={space.lr} onChange={(e) => setSpace({ ...space, lr: e.target.checked })} />learning rate entre
-                <input type="number" step="any" style={{ width: 80 }} value={space.lr_min} onChange={(e) => setSpace({ ...space, lr_min: Number(e.target.value) })} /> y
-                <input type="number" step="any" style={{ width: 80 }} value={space.lr_max} onChange={(e) => setSpace({ ...space, lr_max: Number(e.target.value) })} /></label>
-              <label className="check"><input type="checkbox" checked={space.weight_decay} onChange={(e) => setSpace({ ...space, weight_decay: e.target.checked })} />weight decay (1e-6 a 1e-2)</label>
-              <label className="check"><input type="checkbox" checked={space.dropout} onChange={(e) => setSpace({ ...space, dropout: e.target.checked })} />dropout de todas las capas Dropout (0 a 0.6)</label>
-              <label className="check"><input type="checkbox" checked={space.width} onChange={(e) => setSpace({ ...space, width: e.target.checked })} />ancho de la red (×0.5, ×1, ×1.5, ×2)</label>
-              <div className="multi"><span className="muted small">Optimizadores:</span>
-                {OPTIMIZERS.map((o) => <label key={o} className="check"><input type="checkbox" checked={space.optimizers.includes(o)}
-                  onChange={(e) => setSpace({ ...space, optimizers: e.target.checked ? [...space.optimizers, o] : space.optimizers.filter((x) => x !== o) })} />{o}</label>)}
-              </div>
-              <div className="multi"><span className="muted small">Activaciones:</span>
-                {ACTIVATIONS.map((o) => <label key={o} className="check"><input type="checkbox" checked={space.activations.includes(o)}
-                  onChange={(e) => setSpace({ ...space, activations: e.target.checked ? [...space.activations, o] : space.activations.filter((x) => x !== o) })} />{o}</label>)}
-              </div>
-              <label>Tamaños de lote (separados por coma, vacío = fijo)<input value={batchText} placeholder="32, 64, 128" onChange={(e) => setBatchText(e.target.value)} /></label>
-              <label className="check"><input type="checkbox" checked={search.pruning} onChange={(e) => setSearch({ ...search, pruning: e.target.checked })} />cortar pruebas que van peor que la mediana</label>
-              <button onClick={startSearch} disabled={blocked || !dsId || !infer?.ok}>🔍 Buscar</button>
-            </details>
-          </section>
+              <section>
+                <h3>Layers</h3>
+                <div className="presets">
+                  {PRESETS.filter((p) => !ds || p.for === 'any' || p.for === ds.kind).map((p) => (
+                    <button key={p.key} className="chip" title="Replace the layers with this template"
+                      onClick={() => { setGraph(structuredClone(p.graph)); setTrain((t) => ({ ...t, ...p.train })); setLoadedFrom(null) }}>{p.name}</button>
+                  ))}
+                </div>
+                <LayerEditor graph={graph} onChange={setGraph} infer={infer} />
+              </section>
 
-          <section className="card runs">
-            <h2>Runs</h2>
-            {runs.length === 0 && <p className="muted small">Aún no hay redes entrenadas.</p>}
-            <ul>
-              {runs.map((r) => (
-                <li key={r.id} className={r.id === selected ? 'active' : ''} onClick={() => select(r.id)}>
-                  <input type="checkbox" title="Comparar" disabled={r.kind !== 'nn'} checked={compare.has(r.id)} onClick={(e) => e.stopPropagation()}
-                    onChange={(e) => setCompare((s) => { const n = new Set(s); if (e.target.checked) n.add(r.id); else n.delete(r.id); return n })} />
-                  <span className={`dot ${r.status}`} />
-                  <code>{r.id.slice(0, 6)}</code>
-                  <span>{r.kind === 'nn_search' ? `búsqueda · ${String(r.config.n_trials)} pruebas` : `${(r.config.graph as NetGraph | undefined)?.layers.length ?? '?'} capas`}</span>
-                  {user.role === 'admin' && r.owner && r.owner !== user.username && <span className="tag">{r.owner}</span>}
-                  <span className="muted small right">{headline(r)}</span>
-                </li>
-              ))}
-            </ul>
-            {compare.size >= 2 && <button className="small" onClick={() => setTab('compare')}>Comparar {compare.size} runs</button>}
-          </section>
+              <section>
+                <h3>Training</h3>
+                {trainSchema && <SchemaForm props={trainSchema} values={train} onChange={setTrain} only={BASIC_TRAIN} />}
+                <details className="more">
+                  <summary>More settings</summary>
+                  {trainSchema && <SchemaForm props={trainSchema} values={train} onChange={setTrain} omit={BASIC_TRAIN} />}
+                  <div className="grid2">
+                    <label>Max rows
+                      <input type="number" min={100} max={200000} step={1000} value={maxRows ?? ''} placeholder="all"
+                        onChange={(e) => setMaxRows(e.target.value ? Number(e.target.value) : null)} />
+                    </label>
+                    <label>Start from the weights of
+                      <select value={initFrom ?? ''} onChange={(e) => setInitFrom(e.target.value || null)}>
+                        <option value="">nothing (random start)</option>
+                        {runs.filter((r) => r.kind === 'nn' && (r.status === 'done' || r.status === 'stopped')).map((r) => (
+                          <option key={r.id} value={r.id}>{r.id.slice(0, 6)} · {headline(r)}</option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                  {user.role === 'admin' && infer?.ok && infer.lease_available && (
+                    <label className="check"><input type="checkbox" checked={gpuPriority} onChange={(e) => setGpuPriority(e.target.checked)} />
+                      Ask Ollama to free the GPU even if there is room</label>
+                  )}
+                </details>
+              </section>
+
+              <details className="search-box">
+                <summary>Search for good settings instead</summary>
+                <p className="muted small">Trains this network several times with different values and keeps the one with the
+                  lowest validation loss. Anything you leave unticked stays as set above.</p>
+                <div className="grid2">
+                  <label>Trials<input type="number" min={2} max={200} value={search.n_trials} onChange={(e) => setSearch({ ...search, n_trials: Number(e.target.value) })} /></label>
+                  <label>Epochs per trial<input type="number" min={1} max={100} value={search.trial_epochs} onChange={(e) => setSearch({ ...search, trial_epochs: Number(e.target.value) })} /></label>
+                </div>
+                <label className="check"><input type="checkbox" checked={space.lr} onChange={(e) => setSpace({ ...space, lr: e.target.checked })} />learning rate from
+                  <input type="number" step="any" style={{ width: 80 }} value={space.lr_min} onChange={(e) => setSpace({ ...space, lr_min: Number(e.target.value) })} /> to
+                  <input type="number" step="any" style={{ width: 80 }} value={space.lr_max} onChange={(e) => setSpace({ ...space, lr_max: Number(e.target.value) })} /></label>
+                <label className="check"><input type="checkbox" checked={space.weight_decay} onChange={(e) => setSpace({ ...space, weight_decay: e.target.checked })} />weight decay (1e-6 to 1e-2)</label>
+                <label className="check"><input type="checkbox" checked={space.dropout} onChange={(e) => setSpace({ ...space, dropout: e.target.checked })} />dropout for every Dropout layer (0 to 0.6)</label>
+                <label className="check"><input type="checkbox" checked={space.width} onChange={(e) => setSpace({ ...space, width: e.target.checked })} />network width (×0.5, ×1, ×1.5, ×2)</label>
+                <div className="multi"><span className="muted small">Optimizers:</span>
+                  {OPTIMIZERS.map((o) => <label key={o} className="check"><input type="checkbox" checked={space.optimizers.includes(o)}
+                    onChange={(e) => setSpace({ ...space, optimizers: e.target.checked ? [...space.optimizers, o] : space.optimizers.filter((x) => x !== o) })} />{o}</label>)}
+                </div>
+                <div className="multi"><span className="muted small">Activations:</span>
+                  {ACTIVATIONS.map((o) => <label key={o} className="check"><input type="checkbox" checked={space.activations.includes(o)}
+                    onChange={(e) => setSpace({ ...space, activations: e.target.checked ? [...space.activations, o] : space.activations.filter((x) => x !== o) })} />{o}</label>)}
+                </div>
+                <label>Batch sizes to try (comma separated, empty = keep)<input value={batchText} placeholder="32, 64, 128" onChange={(e) => setBatchText(e.target.value)} /></label>
+                <label className="check"><input type="checkbox" checked={search.pruning} onChange={(e) => setSearch({ ...search, pruning: e.target.checked })} />stop trials that are doing worse than the median</label>
+                <button className="ghost" onClick={startSearch} disabled={!canTrain}>Run search</button>
+              </details>
+            </div>
+          )}
+
+          {side === 'runs' && (
+            <div className="side-body runs">
+              {runs.length === 0 && <p className="muted small">No networks trained yet.</p>}
+              <ul>
+                {runs.map((r) => (
+                  <li key={r.id} className={r.id === selected ? 'active' : ''} onClick={() => select(r.id)}>
+                    <input type="checkbox" title="Add to comparison" aria-label={`Compare run ${r.id.slice(0, 6)}`} disabled={r.kind !== 'nn'} checked={compare.has(r.id)} onClick={(e) => e.stopPropagation()}
+                      onChange={(e) => setCompare((s) => { const n = new Set(s); if (e.target.checked) n.add(r.id); else n.delete(r.id); return n })} />
+                    <span className={`dot ${r.status}`} aria-hidden />
+                    <span className="grow">{r.kind === 'nn_search' ? `Search · ${String(r.config.n_trials)} trials` : `${dsName(r)} · ${(r.config.graph as NetGraph | undefined)?.layers.length ?? '?'} layers`}</span>
+                    {user.role === 'admin' && r.owner && r.owner !== user.username && <span className="tag">{r.owner}</span>}
+                    <span className="muted small right">{headline(r)}</span>
+                  </li>
+                ))}
+              </ul>
+              {compare.size >= 2 ? <button className="small" onClick={() => setTab('compare')}>Compare {compare.size} runs</button>
+                : runs.length > 1 && <p className="muted small">Tick two or more runs to compare their curves.</p>}
+            </div>
+          )}
+
+          <div className="side-foot">
+            {infer?.ok && (
+              <p className="muted small">{fmtParams(infer.params)} parameters · about {infer.vram_mib} MiB of GPU memory</p>
+            )}
+            {vramShort && <p className="warn small">{infer!.lease_available
+              ? 'Not enough free GPU memory. Ollama will be asked to free the GPU when you train.'
+              : 'Not enough free GPU memory right now.'}</p>}
+            {error && <p className="error small">{error}</p>}
+            <button className="primary wide" onClick={start} disabled={!canTrain} title={blocked ? avail?.message ?? '' : ''}>
+              {initFrom ? `Keep training ${initFrom.slice(0, 6)}` : 'Train'}</button>
+          </div>
         </aside>
 
-        <section className="live">
+        <section className="bench-main">
           {tab === 'compare' && (
             <div className="card">
-              <div className="toolbar"><h2>Comparación</h2><div className="spacer" />
-                {run && <button className="small ghost" onClick={() => setTab('run')}>← volver al run</button>}</div>
+              <div className="toolbar"><h2>Comparison</h2><div className="spacer" />
+                {run && <button className="small ghost" onClick={() => setTab('run')}>Back to run {run.id.slice(0, 6)}</button>}</div>
               <CompareView runs={compareRuns} label={(r) => r.id.slice(0, 6)} />
             </div>
           )}
-          {tab === 'run' && !run && <div className="empty muted">Arma la red con capas o una plantilla, o elige un run para verlo.</div>}
+          {tab === 'run' && !run && (
+            <div className="empty-state">
+              <h2>Train a neural network</h2>
+              {datasets.length === 0
+                ? <p>You need a dataset first. Iris and MNIST are one click away on the <button className="link inline" onClick={() => go('data')}>Data</button> page.</p>
+                : <p>Pick a dataset and a template on the left, then press Train. The loss curve, the layers and the
+                  predictions show up here while it learns.</p>}
+              {runs.length > 0 && <p className="muted">Or open one of your {runs.length} earlier runs from the Runs tab.</p>}
+            </div>
+          )}
           {tab === 'run' && run && (
             <>
-              <div className="card toolbar">
-                <strong>{run.kind === 'nn_search' ? 'Búsqueda' : 'Red'} {run.id.slice(0, 6)}</strong>
-                <span className={`pill ${run.status}`}>{run.status}</span>
-                <span className="muted small">{datasets.find((d) => d.id === run.config.dataset)?.name ?? String(run.config.dataset)} · {run.device}</span>
+              <div className="run-head">
+                <div>
+                  <h2>{run.kind === 'nn_search' ? 'Search' : 'Network'} <code>{run.id.slice(0, 6)}</code>
+                    <span className={`pill ${run.status}`}>{run.status}</span></h2>
+                  <p className="muted small">{dsName(run)} · {run.device}{headline(run) !== run.status ? ` · ${headline(run)}` : ''}</p>
+                </div>
                 <div className="spacer" />
                 {ACTIVE.has(run.status) && (
                   <>
-                    {run.kind === 'nn' && <label className="inline small" title="Cambia el learning rate sin reiniciar">lr
+                    {run.kind === 'nn' && <label className="inline small" title="Change the learning rate without restarting. Press Enter to apply.">Learning rate
                       <input type="number" step="any" min={0} style={{ width: 90 }} value={liveLr ?? currentLr ?? ''}
                         onChange={(e) => setLiveLr(Number(e.target.value))}
                         onKeyDown={(e) => { if (e.key === 'Enter' && liveLr) api.control(run.id, 'set', { lr: liveLr }).catch((x) => setError(describeError(x))) }} />
                     </label>}
                     {run.status === 'paused'
-                      ? <button className="small" onClick={() => api.control(run.id, 'resume').catch((e) => setError(describeError(e)))}>▶ Reanudar</button>
-                      : <button className="small" onClick={() => api.control(run.id, 'pause').catch((e) => setError(describeError(e)))}>⏸ Pausar</button>}
-                    <button className="small danger" onClick={() => api.control(run.id, 'stop').catch((e) => setError(describeError(e)))}>■ Detener</button>
+                      ? <button className="small" onClick={() => api.control(run.id, 'resume').catch((e) => setError(describeError(e)))}>Resume</button>
+                      : <button className="small ghost" onClick={() => api.control(run.id, 'pause').catch((e) => setError(describeError(e)))}>Pause</button>}
+                    <button className="small danger" onClick={() => api.control(run.id, 'stop').catch((e) => setError(describeError(e)))}>Stop</button>
                   </>
                 )}
                 {!ACTIVE.has(run.status) && (
                   <>
-                    {run.kind === 'nn' && <button className="small ghost" onClick={() => loadRunConfig(run)} title="Copia la arquitectura y el entrenamiento al editor">Editar copia</button>}
                     {run.kind === 'nn' && (run.status === 'done' || run.status === 'stopped') && (
                       <>
-                        <button className="small ghost" onClick={() => { loadRunConfig(run); setInitFrom(run.id) }} title="Misma red, partiendo de estos pesos">Seguir entrenando</button>
-                        <a className="button small ghost" href={api.checkpointUrl(run.id)} download>⬇ Pesos</a>
+                        <button className="small ghost" onClick={() => { setInitFrom(run.id); setSide('setup') }} title="Same network, starting from these weights">Keep training</button>
                       </>
                     )}
-                    <RunActions run={run} onDeleted={() => { setSelected(null); refreshRuns() }} />
+                    <RunActions run={run} weights={run.kind === 'nn'} onDeleted={() => { setSelected(null); setLoadedFrom(null); refreshRuns() }} />
                   </>
                 )}
               </div>
-              {notice && <div className="card warn small">{notice}</div>}
-              {run.status === 'failed' && <div className="card error">{String(run.summary?.error ?? error ?? 'falló')}</div>}
-              {logs.length > 0 && ACTIVE.has(run.status) && <div className="card small muted">{logs[logs.length - 1]}</div>}
+              {notice && <div className="notice-line">{notice}</div>}
+              {run.status === 'failed' && <div className="card error">{String(run.summary?.error ?? error ?? 'failed')}</div>}
+
               {run.kind === 'nn_search' && (live.trials || report?.trials) && (
-                <div className="card"><h2>Búsqueda de hiperparámetros</h2>
+                <div className="card">
                   <SearchView msg={live.trials ?? { trials: report!.trials, best: report!.best?.n ?? null, metric: report!.metric,
                     n_trials: Number(run.config.n_trials), epochs: Number(run.config.trial_epochs), importances: report!.importances }}
                     onApply={(t) => applyTrial(t, run)} />
                 </div>
               )}
-              {run.kind === 'nn' && series.length > 0 && (
-                <div className="card"><LiveChart title="Pérdida (izq.) y exactitud / R² (der.) por paso" series={series} data={cols.current} version={version} /></div>
+
+              {run.kind === 'nn' && (
+                <>
+                  <div className="view-tabs" role="tablist">
+                    {([['progress', 'Progress'], ['inside', 'Inside the network'], ['results', 'Results']] as const).map(([k, label]) => (
+                      <button key={k} role="tab" aria-selected={view === k} className={view === k ? 'on' : ''} onClick={() => setRunView(k)}>{label}</button>
+                    ))}
+                  </div>
+
+                  {view === 'progress' && (
+                    <>
+                      {series.length > 0 ? (
+                        <div className="charts2">
+                          <div className="card"><LiveChart title="Loss" series={lossSeries} data={cols.current} version={version} /></div>
+                          {scoreSeries.length > 0 && <div className="card"><LiveChart title={scoreSeries.some((x) => x.key.endsWith('r2')) ? 'R²' : 'Accuracy'} series={scoreSeries} data={cols.current} version={version} /></div>}
+                        </div>
+                      ) : <div className="card muted small">{ACTIVE.has(run.status) ? 'Waiting for the first epoch…' : 'No metrics were recorded for this run.'}</div>}
+                      {logs.length > 0 && ACTIVE.has(run.status) && <p className="muted small log-line">{logs[logs.length - 1]}</p>}
+                      {isImageRun && live.probe && <div className="card"><h3>Predictions on validation images</h3><SamplesView probe={live.probe} samples={live.samples} /></div>}
+                      {live.points && <div className="card"><h3>Predictions on the plane</h3><ClassicView {...NO_CLASSIC} points={live.points} boundary={live.boundary} /></div>}
+                    </>
+                  )}
+
+                  {view === 'inside' && (
+                    <>
+                      {rows.length > 0 && (
+                        <div className="card">
+                          <h3>Layers <span className="muted small">Click one to inspect it. Red marks dead neurons, yellow saturated ones.</span></h3>
+                          <ArchView rows={rows} input={inputShape} stats={live.layers} selected={inspect} onSelect={pickLayer} />
+                        </div>
+                      )}
+                      <div className="charts2">
+                        <div className="card"><h3>{layerPath ? `Layer ${layerPath}` : 'Layer'}</h3><LayerDetail stats={live.layers} path={layerPath} /></div>
+                        <div className="card"><h3>Gradient flow</h3><GradientFlow stats={live.layers} /></div>
+                      </div>
+                      {(live.inspect || inspect !== null) && (
+                        <div className="card"><h3>What the layer outputs</h3>
+                          {ACTIVE.has(run.status) ? <InspectView msg={live.inspect} probe={live.probe} />
+                            : <p className="muted small">Layer outputs can only be inspected while the network is training.</p>}
+                        </div>
+                      )}
+                      {isImageRun && live.filters && <div className="card"><h3>First convolution filters</h3><FiltersView msg={live.filters} /></div>}
+                    </>
+                  )}
+
+                  {view === 'results' && (
+                    report ? (
+                      <>
+                        <div className="card"><h3>Evaluation <span className="muted small">with the best weights</span></h3><EvalReport report={report as any} /></div>
+                        {report.mistakes && <Mistakes m={report.mistakes} classes={live.probe?.classes ?? null} />}
+                      </>
+                    ) : <div className="card muted small">{ACTIVE.has(run.status) ? 'Results appear when training finishes.' : 'This run has no evaluation.'}</div>
+                  )}
+                </>
               )}
-              {run.kind === 'nn' && rows.length > 0 && (
-                <div className="card">
-                  <h3>Arquitectura <span className="muted small">— clic en una capa para ver sus activaciones y estadísticas. Rojo: neuronas muertas · amarillo: saturadas</span></h3>
-                  <ArchView rows={rows} input={inputShape} stats={live.layers} selected={inspect} onSelect={pickLayer} />
-                </div>
-              )}
-              {run.kind === 'nn' && <div className="row">
-                <div className="card grow"><h3>Capa {layerPath ?? ''}</h3><LayerDetail stats={live.layers} path={layerPath} /></div>
-                <div className="card grow"><h3>Flujo del gradiente</h3><GradientFlow stats={live.layers} /></div>
-              </div>}
-              {(live.inspect || inspect !== null) && (
-                <div className="card"><h3>Qué ve la capa</h3>
-                  {ACTIVE.has(run.status) ? <InspectView msg={live.inspect} probe={live.probe} />
-                    : <p className="muted small">La inspección de activaciones funciona mientras la red entrena.</p>}
-                </div>
-              )}
-              {run.kind === 'nn' && isImageRun && (
-                <div className="row">
-                  {live.filters && <div className="card grow"><h3>Filtros de la primera convolución</h3><FiltersView msg={live.filters} /></div>}
-                  {live.probe && <div className="card grow"><h3>Predicciones en vivo (validación)</h3><SamplesView probe={live.probe} samples={live.samples} /></div>}
-                </div>
-              )}
-              {live.points && <div className="card"><h3>Predicciones en el plano</h3><ClassicView {...NO_CLASSIC} points={live.points} boundary={live.boundary} /></div>}
-              {report && run.kind === 'nn' && (
-                <div className="card"><h2>Evaluación (mejores pesos)</h2>
-                  <EvalReport report={report as any} />
-                </div>
-              )}
-              {report?.mistakes && <Mistakes m={report.mistakes} classes={live.probe?.classes ?? null} />}
             </>
           )}
         </section>
-      </main>
+      </div>
     </div>
   )
 }
@@ -467,8 +547,8 @@ const NO_CLASSIC = { points: null, boundary: null, clusters: null, overlay: null
 
 function seriesFor(keys: string[]): Series[] {
   return keys.filter((k) => k !== 'step' && !HIDDEN.has(k)).map((k, i) => ({
-    key: k, label: k.replace(/_/g, ' '), color: LOSS_COLORS[k] ?? [col('c4'), col('c6'), col('c5')][i % 3],
-    scale: /(acc|r2|f1)$/.test(k) ? 'y2' : undefined,
+    key: k, label: k.replace(/^train_/, 'training ').replace(/^val_/, 'validation ').replace(/_/g, ' ').replace(/\bacc\b/, 'accuracy'),
+    color: LOSS_COLORS[k] ?? ['c4', 'c6', 'c5'][i % 3],
   }))
 }
 

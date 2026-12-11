@@ -17,7 +17,7 @@ interface ManifoldMsg { step: number; grid: number; shape: number[]; tiles: stri
 const HIDE = new Set(['dataset', 'hidden', 'seed', 'gpu_priority', 'max_rows'])
 function seriesFor(keys: string[]): Series[] {
   const names: Record<string, [string, string]> = {
-    recon: ['reconstrucción', col('c8')], val_recon: ['reconstrucción (val.)', col('c2')], kl: ['KL', col('c7')], val_kl: ['KL (val.)', col('c7')],
+    recon: ['reconstruction', col('c8')], val_recon: ['reconstruction (val.)', col('c2')], kl: ['KL', col('c7')], val_kl: ['KL (val.)', col('c7')],
   }
   return keys.filter((k) => k in names).map((k) => ({ key: k, label: names[k][0], color: names[k][1], scale: k.includes('kl') ? 'y2' : undefined }))
 }
@@ -57,18 +57,18 @@ export function LatentDemo({ user }: { user: User }) {
       <aside className="nets-aside">
         <section className="card">
           <h2>Autoencoder</h2>
-          <p className="muted small">Comprime cada imagen a unos pocos números (el espacio latente) y la reconstruye desde ahí.
-            El VAE además ordena ese espacio para que cualquier punto produzca una imagen razonable.</p>
-          <label>Imágenes
+          <p className="muted small">Squeezes each image into a few numbers (the latent space) and rebuilds it from them.
+            A VAE also arranges that space so any point in it decodes to a plausible image.</p>
+          <label>Images
             <select value={String(cfg.dataset ?? '')} onChange={(e) => setCfg({ ...cfg, dataset: e.target.value })}>
-              {datasets.length === 0 && <option value="">Carga un dataset de imágenes en Datasets</option>}
+              {datasets.length === 0 && <option value="">Add an image dataset under Data first</option>}
               {datasets.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
             </select>
           </label>
-          <label>Capas ocultas<input value={hiddenText} onChange={(e) => setHiddenText(e.target.value)} /></label>
+          <label>Hidden layers<input value={hiddenText} onChange={(e) => setHiddenText(e.target.value)} /></label>
           {props && <SchemaForm props={props} values={cfg} onChange={setCfg} />}
           {R.error && <p className="error">{R.error}</p>}
-          <button onClick={start} disabled={R.blocked || !cfg.dataset}>▶ Entrenar</button>
+          <button onClick={start} disabled={R.blocked || !cfg.dataset}>Train</button>
         </section>
         <section className="card runs">
           <h2>Runs</h2>
@@ -85,7 +85,7 @@ export function LatentDemo({ user }: { user: User }) {
         </section>
       </aside>
       <section className="live">
-        {!run && <div className="empty muted">Entrena un autoencoder (con MNIST o Fashion-MNIST se ve mejor) y explora su espacio latente.</div>}
+        {!run && <div className="empty muted">Train an autoencoder, then explore its latent space. MNIST and Fashion-MNIST give the clearest maps.</div>}
         {run && (
           <>
             <div className="card toolbar">
@@ -93,24 +93,24 @@ export function LatentDemo({ user }: { user: User }) {
               <span className={`pill ${run.status}`}>{run.status}</span>
               <span className="muted small">{run.device}</span>
               <div className="spacer" />
-              {ACTIVE.has(run.status) && <button className="small danger" onClick={() => api.control(run.id, 'stop')}>■ Detener</button>}
+              {ACTIVE.has(run.status) && <button className="small danger" onClick={() => api.control(run.id, 'stop')}>Stop</button>}
               <RunActions run={run} onDeleted={() => { R.select(null); R.refreshRuns() }} />
             </div>
             {R.notice && <div className="card warn small">{R.notice}</div>}
-            {run.status === 'failed' && <div className="card error">{String(run.summary?.error ?? R.error ?? 'falló')}</div>}
-            {R.series.length > 0 && <div className="card"><LiveChart title="Error de reconstrucción (izq.) y divergencia KL (der.)" series={R.series} data={R.cols.current} version={R.version} /></div>}
+            {run.status === 'failed' && <div className="card error">{String(run.summary?.error ?? R.error ?? 'failed')}</div>}
+            {R.series.length > 0 && <div className="card"><LiveChart title="Reconstruction error and KL divergence" series={R.series} data={R.cols.current} version={R.version} /></div>}
             <div className="row">
               <div className="card">
-                <h3>Mapa latente <span className="muted small">— cada punto es una imagen de validación{Number(run.config.latent) > 2 ? ' (2 primeras dimensiones)' : ''}</span></h3>
-                {latent ? <LatentMap msg={latent} runId={done ? run.id : null} manifold={manifold} /> : <p className="muted small">Esperando…</p>}
+                <h3>Latent map <span className="muted small">Each point is one validation image{Number(run.config.latent) > 2 ? ' (first 2 dimensions)' : ''}</span></h3>
+                {latent ? <LatentMap msg={latent} runId={done ? run.id : null} manifold={manifold} /> : <p className="muted small">Waiting…</p>}
               </div>
               <div className="card grow">
-                <h3>Imágenes que genera cada zona del mapa</h3>
-                {manifold ? <ManifoldGrid msg={manifold} /> : <p className="muted small">Esperando…</p>}
+                <h3>What each part of the map decodes to</h3>
+                {manifold ? <ManifoldGrid msg={manifold} /> : <p className="muted small">Waiting…</p>}
               </div>
             </div>
             {recon && (
-              <div className="card"><h3>Original (arriba) y reconstrucción (abajo)</h3>
+              <div className="card"><h3>Original (top) and reconstruction (bottom)</h3>
                 <div className="recon">
                   {recon.orig.map((o, i) => (
                     <div key={i}><Pixels b64={o} h={recon.shape[0]} w={recon.shape[1]} c={recon.shape[2]} size={64} />
@@ -176,7 +176,7 @@ function LatentMap({ msg, runId, manifold }: { msg: LatentMsg; runId: string | n
       <canvas ref={ref} width={S} height={S} onMouseMove={move} onMouseLeave={() => setHover(null)} style={{ cursor: 'crosshair' }} />
       <div>
         {hover?.img ? <Pixels b64={hover.img} h={hover.shape[0]} w={hover.shape[1]} c={hover.shape[2]} size={140} />
-          : <div className="placeholder muted small">Pasa el mouse por el mapa para ver qué imagen sale de cada punto</div>}
+          : <div className="placeholder muted small">Move the mouse over the map to see the image each point decodes to</div>}
         {hover && <p className="muted small">z = ({hover.z[0].toFixed(2)}, {hover.z[1].toFixed(2)})</p>}
         <div className="legend small">
           {(msg.classes ?? []).slice(0, 10).map((c, k) => { const [r, g, b] = classColor(k); return <span key={k}><i style={{ background: `rgb(${r},${g},${b})` }} />{c}</span> })}

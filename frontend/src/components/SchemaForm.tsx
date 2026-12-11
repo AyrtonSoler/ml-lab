@@ -15,16 +15,21 @@ function base(p: JsonSchemaProp): { prop: JsonSchemaProp; nullable: boolean } {
   return { prop: p, nullable: false }
 }
 
-export function SchemaForm({ props, values, onChange }: {
+/** `only` keeps just those fields, in that order; `omit` drops fields. Used to split a form into Basic and More. */
+export function SchemaForm({ props, values, onChange, only, omit }: {
   props: Record<string, JsonSchemaProp>
   values: Record<string, unknown>
   onChange: (v: Record<string, unknown>) => void
+  only?: string[]
+  omit?: string[]
 }) {
   const set = (k: string, v: unknown) => onChange({ ...values, [k]: v })
+  const entries = only ? only.filter((k) => k in props).map((k) => [k, props[k]] as const)
+    : Object.entries(props).filter(([k]) => !omit?.includes(k))
 
   return (
     <div className="grid2">
-      {Object.entries(props).map(([k, raw]) => {
+      {entries.map(([k, raw]) => {
         if (raw.const !== undefined) return null // fixed choice: nothing to edit
         const { prop: p, nullable } = base(raw)
         const label = p.description ?? p.title ?? k
@@ -50,11 +55,11 @@ export function SchemaForm({ props, values, onChange }: {
           const max = p.maximum ?? p.exclusiveMaximum
           const step = p.type === 'integer' ? 1 : stepFor(Number(v ?? p.default ?? 0.1))
           return (
-            <label key={k} title={min !== undefined || max !== undefined ? `rango: ${min ?? '−∞'} … ${max ?? '∞'}` : ''}>
+            <label key={k} title={min !== undefined || max !== undefined ? `range: ${min ?? '−∞'} to ${max ?? '∞'}` : ''}>
               {label}
               <input type="number" min={min} max={max} step={step}
                 value={v === null || v === undefined ? '' : String(v)}
-                placeholder={nullable ? 'automático' : ''}
+                placeholder={nullable ? 'auto' : ''}
                 onChange={(e) => {
                   const t = e.target.value
                   if (t === '') set(k, nullable ? null : p.default ?? 0)

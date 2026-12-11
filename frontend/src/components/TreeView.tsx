@@ -13,7 +13,7 @@ const MAX_DEPTH_DRAWN = 6
 
 // Decision tree drawn top-down: each split shows "feature ≤ threshold"; leaves are tinted by predicted class.
 export function TreeView({ tree, classes }: { tree: TreeMsg | null; classes: string[] | null }) {
-  if (!tree) return <p className="muted small">El árbol aparece al empezar a crecer.</p>
+  if (!tree) return <p className="muted small">The tree appears once it starts growing.</p>
   const byId = new Map(tree.nodes.map((n) => [n.id, n]))
   const pos = new Map<number, { x: number; y: number }>()
   let next = 0
@@ -43,8 +43,8 @@ export function TreeView({ tree, classes }: { tree: TreeMsg | null; classes: str
   return (
     <div className="tree-wrap">
       <p className="muted small">
-        Profundidad {tree.depth} · {tree.leaves} hojas
-        {(tree.truncated || tree.depth > MAX_DEPTH_DRAWN) && ` · se muestran los primeros ${MAX_DEPTH_DRAWN} niveles`}
+        Depth {tree.depth} · {tree.leaves} leaves
+        {(tree.truncated || tree.depth > MAX_DEPTH_DRAWN) && ` · showing the first ${MAX_DEPTH_DRAWN} levels`}
       </p>
       <svg width={width} height={height} className="tree">
         {drawn.map((n) => [n.left, n.right].map((c, side) => {
@@ -54,7 +54,7 @@ export function TreeView({ tree, classes }: { tree: TreeMsg | null; classes: str
             <g key={`${n.id}-${side}`}>
               <line x1={cx(n)} y1={cy(n) + H} x2={cx(child)} y2={cy(child)} stroke={col('axis')} strokeWidth={1.4} />
               <text x={(cx(n) + cx(child)) / 2 + (side ? 6 : -6)} y={(cy(n) + H + cy(child)) / 2}
-                textAnchor={side ? 'start' : 'end'} className="tree-edge">{side ? 'no' : 'sí'}</text>
+                textAnchor={side ? 'start' : 'end'} className="tree-edge">{side ? 'no' : 'yes'}</text>
             </g>
           )
         }))}
@@ -69,9 +69,9 @@ export function TreeView({ tree, classes }: { tree: TreeMsg | null; classes: str
               <text x={cx(n)} y={y + 16} textAnchor="middle" className="tree-title">
                 {n.leaf ? `→ ${short(n.prediction)}` : `${short(n.feature ?? '')} ≤ ${n.threshold}`}
               </text>
-              <text x={cx(n)} y={y + 31} textAnchor="middle" className="tree-sub">{n.samples} muestras</text>
+              <text x={cx(n)} y={y + 31} textAnchor="middle" className="tree-sub">{n.samples} rows</text>
               <text x={cx(n)} y={y + 44} textAnchor="middle" className="tree-sub">
-                {n.dist ? `impureza ${n.impurity}` : `ECM ${n.impurity}`}
+                {n.dist ? `impurity ${n.impurity}` : `MSE ${n.impurity}`}
               </text>
             </g>
           )

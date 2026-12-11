@@ -51,13 +51,13 @@ export function HiddenView({ msg }: { msg: HiddenMsg | null }) {
     }
     ctx.putImageData(img, 0, 0)
   }, [msg, units])
-  if (!msg) return <p className="muted small">Esperando el primer cuadro…</p>
+  if (!msg) return <p className="muted small">Waiting for the first frame…</p>
   const raw = decode(msg.matrix)
   return (
     <div className="hidden-view">
       <p className="muted small">
-        Cada columna es un paso de la secuencia y cada fila una neurona de la memoria ({units} de {msg.hidden_size}, las que más
-        cambian). Naranja = positiva, azul = negativa. Así se ve qué recuerda la red mientras lee.
+        Each column is a step of the sequence and each row is one memory neuron ({units} of {msg.hidden_size}, the ones that
+        change most). Orange is positive, blue is negative. It shows what the network keeps in mind as it reads.
       </p>
       {msg.image && <Pixels b64={msg.image.pixels} h={msg.image.shape[0]} w={msg.image.shape[1]} c={msg.image.shape[2]} size={96} />}
       <div className="hm-wrap" style={{ width: msg.t * cell }}>
@@ -70,7 +70,7 @@ export function HiddenView({ msg }: { msg: HiddenMsg | null }) {
         {msg.tokens && <TokenRow tokens={msg.tokens} cell={cell} active={hover?.t} />}
       </div>
       <p className="small muted" style={{ minHeight: 18 }}>
-        {hover ? `paso ${hover.t + 1}${msg.tokens ? ` («${showCh(msg.tokens[hover.t])}»)` : ''} · neurona ${msg.units[hover.u]} · ${hover.v.toFixed(2)}` : ' '}
+        {hover ? `step ${hover.t + 1}${msg.tokens ? ` (“${showCh(msg.tokens[hover.t])}”)` : ''} · neuron ${msg.units[hover.u]} · ${hover.v.toFixed(2)}` : ' '}
       </p>
       {msg.gates && <GatesChart gates={msg.gates} tokens={msg.tokens} cell={cell} arch={msg.arch} />}
     </div>
@@ -87,23 +87,28 @@ function TokenRow({ tokens, cell, active }: { tokens: (string | number)[]; cell:
 }
 
 const GATE_COLORS: Record<string, string> = {
-  entrada: 'c3', olvido: 'c8', salida: 'c1', celda: 'c4', reinicio: 'c5', 'actualización': 'c7',
+  input: 'c3', forget: 'c8', output: 'c1', cell: 'c4', reset: 'c5', update: 'c7',
+}
+// runs recorded before the English pass used Spanish gate names
+const OLD_GATES: Record<string, string> = {
+  entrada: 'input', olvido: 'forget', salida: 'output', celda: 'cell', reinicio: 'reset', 'actualización': 'update',
 }
 const GATE_HELP: Record<string, string> = {
-  entrada: 'cuánto de lo nuevo se escribe', olvido: 'cuánto de la memoria se conserva (1 = todo)', salida: 'cuánto de la memoria se muestra',
-  celda: 'tamaño de la memoria de largo plazo', reinicio: 'cuánto del pasado se usa para la propuesta nueva',
-  'actualización': 'cuánto se conserva del estado anterior (1 = todo)',
+  input: 'how much of the new input gets written', forget: 'how much of the memory is kept (1 = all of it)',
+  output: 'how much of the memory is exposed', cell: 'size of the long-term memory',
+  reset: 'how much of the past feeds the new candidate', update: 'how much of the previous state is kept (1 = all of it)',
 }
 
-function GatesChart({ gates, tokens, cell, arch }: { gates: Record<string, number[]>; tokens: (string | number)[] | null; cell: number; arch: string }) {
+function GatesChart({ gates: raw, tokens, cell, arch }: { gates: Record<string, number[]>; tokens: (string | number)[] | null; cell: number; arch: string }) {
+  const gates = Object.fromEntries(Object.entries(raw).map(([k, v]) => [OLD_GATES[k] ?? k, v]))
   const names = Object.keys(gates)
   const n = gates[names[0]]?.length ?? 0
   const W = n * cell, H = 90
   const maxCell = Math.max(1, ...(gates.celda ?? [1]))
-  const y = (k: string, v: number) => H - 4 - (k === 'celda' ? v / maxCell : v) * (H - 8)
+  const y = (k: string, v: number) => H - 4 - (k === 'cell' ? v / maxCell : v) * (H - 8)
   return (
     <div>
-      <h3>Compuertas de la {arch.toUpperCase()} <span className="muted small">(promedio de la primera capa en cada paso)</span></h3>
+      <h3>{arch.toUpperCase()} gates <span className="muted small">(mean over the first layer at each step)</span></h3>
       <svg width={W} height={H} className="gates">
         <line x1={0} x2={W} y1={y('', 0.5)} y2={y('', 0.5)} stroke={col('axis')} strokeDasharray="3 3" />
         {names.map((k) => (
@@ -113,7 +118,7 @@ function GatesChart({ gates, tokens, cell, arch }: { gates: Record<string, numbe
       </svg>
       {tokens && <TokenRow tokens={tokens} cell={cell} />}
       <div className="legend small">
-        {names.map((k) => <span key={k} title={GATE_HELP[k]}><i style={{ background: col(GATE_COLORS[k]) }} />{k}{k === 'celda' ? ' (escala propia)' : ''}</span>)}
+        {names.map((k) => <span key={k} title={GATE_HELP[k]}><i style={{ background: col(GATE_COLORS[k]) }} />{k}{k === 'cell' ? ' (own scale)' : ''}</span>)}
       </div>
     </div>
   )
@@ -124,14 +129,14 @@ function GatesChart({ gates, tokens, cell, arch }: { gates: Record<string, numbe
 export function AttentionView({ msg }: { msg: AttentionMsg | null }) {
   const [pick, setPick] = useState(0)
   const [row, setRow] = useState<number | null>(null)
-  if (!msg) return <p className="muted small">Esperando el primer cuadro…</p>
+  if (!msg) return <p className="muted small">Waiting for the first frame…</p>
   const sel = msg.maps[Math.min(pick, msg.maps.length - 1)]
   const layers = Math.max(...msg.maps.map((m) => m.layer))
   return (
     <div className="attention">
       <p className="muted small">
-        Cada cuadro es una cabeza de atención: la fila es la posición que “pregunta” y la columna la que “mira”.
-        {msg.causal ? ' El triángulo vacío es la máscara causal: nadie puede mirar el futuro.' : ''} Clic para ampliar.
+        Each square is one attention head. A row is the position asking, a column is the position it looks at.
+        {msg.causal ? ' The empty triangle is the causal mask: no position can look ahead.' : ''} Click one to enlarge it.
       </p>
       {msg.image && <Pixels b64={msg.image.pixels} h={msg.image.shape[0]} w={msg.image.shape[1]} c={msg.image.shape[2]} size={96} />}
       <div className="att-grid" style={{ gridTemplateColumns: `repeat(${msg.maps.length / layers}, auto)` }}>
@@ -144,13 +149,13 @@ export function AttentionView({ msg }: { msg: AttentionMsg | null }) {
       </div>
       <div className="row">
         <div>
-          <h3>Capa {sel.layer}, cabeza {sel.head}</h3>
+          <h3>Layer {sel.layer}, head {sel.head}</h3>
           <AttMap b64={sel.map} t={msg.t} size={Math.min(420, Math.max(200, 9 * msg.t))} onRow={setRow} row={row} />
         </div>
         {msg.tokens && (
           <div className="grow">
-            <h3>Qué mira cada posición</h3>
-            <p className="muted small">Pasa el mouse por una fila del mapa (o por {typeof msg.tokens[0] === 'number' ? 'la curva' : 'un carácter'}) para ver a dónde atiende.</p>
+            <h3>Where each position looks</h3>
+            <p className="muted small">Hover a row of the map (or {typeof msg.tokens[0] === 'number' ? 'the curve' : 'a character'}) to see where it attends.</p>
             {typeof msg.tokens[0] === 'number'
               ? <AttSeries values={msg.tokens as number[]} map={decode(sel.map)} t={msg.t} row={row} onRow={setRow} />
               : <AttText tokens={msg.tokens} map={decode(sel.map)} t={msg.t} row={row} onRow={setRow} />}
@@ -223,7 +228,7 @@ function AttSeries({ values, map, t, row, onRow }: { values: number[]; map: Uint
 /* ---------------------------------------------------------------------------------------------- forecast */
 export function ForecastView({ msg }: { msg: ForecastMsg | null }) {
   const [hover, setHover] = useState<number | null>(null)
-  if (!msg) return <p className="muted small">Esperando el primer pronóstico…</p>
+  if (!msg) return <p className="muted small">Waiting for the first forecast…</p>
   const W = 900, H = 260, P = 34
   const hist = msg.history.length
   const n = hist + Math.max(msg.true.length, msg.rollout.length)
@@ -247,7 +252,7 @@ export function ForecastView({ msg }: { msg: ForecastMsg | null }) {
         <rect x={x(hist - msg.window)} y={8} width={x(hist) - x(hist - msg.window)} height={H - 28} fill={col('border')} />
         <text x={x(hist - msg.window) + 4} y={20} className="axis">ventana ({msg.window})</text>
         <line x1={x(hist)} x2={x(hist)} y1={8} y2={H - 20} stroke={col('axis')} strokeDasharray="4 3" />
-        <text x={x(hist) + 4} y={20} className="axis">validación →</text>
+        <text x={x(hist) + 4} y={20} className="axis">validation →</text>
         {[lo + pad, (lo + hi) / 2, hi - pad].map((v) => (
           <text key={v} x={2} y={y(v) + 4} className="axis">{fmt(v)}</text>
         ))}
@@ -259,12 +264,12 @@ export function ForecastView({ msg }: { msg: ForecastMsg | null }) {
       </svg>
       <div className="legend small">
         <span><i style={{ background: col('axis') }} />historia</span>
-        <span><i style={{ background: col('text') }} />valor real</span>
-        <span title="Con los valores reales de la ventana, predice solo el siguiente"><i style={{ background: col('c3') }} />un paso adelante</span>
-        <span title="Predice, se alimenta de su propia predicción y sigue: los errores se acumulan"><i style={{ background: col('c5') }} />autoregresivo (sus propias predicciones)</span>
+        <span><i style={{ background: col('text') }} />actual</span>
+        <span title="Uses the real values in the window and predicts only the next one"><i style={{ background: col('c3') }} />one step ahead</span>
+        <span title="Predicts, feeds its own prediction back in and keeps going, so errors add up"><i style={{ background: col('c5') }} />autoregressive (its own predictions)</span>
         <span className="muted">
           {hover !== null && (at !== null && at >= 0
-            ? `t=${msg.start + hover} · real ${fmt(msg.true[at])} · 1 paso ${fmt(msg.one_step[at])} · autoreg. ${fmt(msg.rollout[at])}`
+            ? `t=${msg.start + hover} · actual ${fmt(msg.true[at])} · 1 step ${fmt(msg.one_step[at])} · autoreg. ${fmt(msg.rollout[at])}`
             : `t=${msg.start + hover} · ${fmt(msg.history[hover])}`)}
         </span>
       </div>
@@ -277,7 +282,7 @@ const fmt = (v: number | undefined) => (v === undefined || !Number.isFinite(v) ?
 /* ---------------------------------------------------------------------------------------------- embedding */
 // Characters projected onto the 2 main directions of the embedding: similar roles end up close.
 export function EmbeddingView({ msg }: { msg: EmbeddingMsg | null }) {
-  if (!msg || msg.points.length === 0) return <p className="muted small">Esperando…</p>
+  if (!msg || msg.points.length === 0) return <p className="muted small">Waiting…</p>
   const W = 420, H = 320, P = 16
   const xs = msg.points.map((p) => p.x), ys = msg.points.map((p) => p.y)
   const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
@@ -292,8 +297,8 @@ export function EmbeddingView({ msg }: { msg: EmbeddingMsg | null }) {
         ))}
       </svg>
       <div className="legend small">
-        <span><i style={{ background: col('c1') }} />dígitos</span><span><i style={{ background: col('c3') }} />minúsculas</span>
-        <span><i style={{ background: col('c4') }} />mayúsculas</span><span><i style={{ background: col('c5') }} />símbolos</span>
+        <span><i style={{ background: col('c1') }} />digits</span><span><i style={{ background: col('c3') }} />lowercase</span>
+        <span><i style={{ background: col('c4') }} />uppercase</span><span><i style={{ background: col('c5') }} />symbols</span>
       </div>
     </div>
   )
@@ -319,20 +324,20 @@ export function GeneratePanel({ runId, defaultPrompt }: { runId: string; default
     <div className="generate">
       <div className="row-controls">
         <textarea className="grow prompt" rows={2} value={prompt} onChange={(e) => setPrompt(e.target.value)} maxLength={2000}
-          placeholder="Texto inicial (Ctrl/⌘+Enter genera)" onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) go() }} />
-        <label className="inline small" title="Más alta = más arriesgado y variado; más baja = más repetitivo">temperatura
+          placeholder="Starting text (Ctrl/⌘+Enter to generate)" onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) go() }} />
+        <label className="inline small" title="Higher is riskier and more varied, lower is more repetitive">temperature
           <input type="range" min={0.1} max={2} step={0.05} value={temperature} onChange={(e) => setTemperature(Number(e.target.value))} />
           <b>{temperature.toFixed(2)}</b></label>
-        <label className="inline small" title="Solo elige entre los k caracteres más probables (0 = todos)">top-k
+        <label className="inline small" title="Only pick among the k most likely characters (0 = all)">top-k
           <input type="number" min={0} max={200} style={{ width: 56 }} value={topK} onChange={(e) => setTopK(Number(e.target.value))} /></label>
         <label className="inline small">largo
           <input type="number" min={1} max={600} style={{ width: 64 }} value={length} onChange={(e) => setLength(Number(e.target.value))} /></label>
-        <button className="small" onClick={go} disabled={busy}>{busy ? 'Generando…' : '✎ Generar'}</button>
+        <button className="small" onClick={go} disabled={busy}>{busy ? 'Generating…' : 'Generate'}</button>
       </div>
       {err && <p className="error small">{err}</p>}
       {out && (
         <>
-          <p className="muted small">Color = probabilidad con que el modelo eligió cada carácter (verde: seguro, rojo: dudoso). Pasa el mouse para ver las alternativas.</p>
+          <p className="muted small">Color shows how likely each chosen character was: green is confident, red is a guess. Hover to see the alternatives.</p>
           <pre className="textview gen">
             <span className="muted">{out.prompt}</span>
             {(out.steps ?? []).map((s, i) => (
@@ -343,8 +348,8 @@ export function GeneratePanel({ runId, defaultPrompt }: { runId: string; default
           <div className="topk small">
             {step ? (
               <>
-                <span className="muted">Carácter {(focus ?? 0) + 1}: eligió «{showCh(step.ch)}» con {(100 * step.p).toFixed(1)} %
-                  {step.top.some(([c]) => c === step.ch) ? '' : ' (al azar, fuera de los 5 más probables)'}. Candidatos:</span>
+                <span className="muted">Character {(focus ?? 0) + 1}: chose “{showCh(step.ch)}” at {(100 * step.p).toFixed(1)}%
+                  {step.top.some(([c]) => c === step.ch) ? '' : ' (a random pick outside the top 5)'}. Candidates:</span>
                 {step.top.map(([ch, p]) => (
                   <span key={ch} className={ch === step.ch ? 'cand on' : 'cand'}>
                     <code>{showCh(ch)}</code><span className="bar" style={{ width: `${Math.max(2, 100 * p)}px` }} />{(100 * p).toFixed(1)} %

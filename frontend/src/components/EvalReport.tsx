@@ -6,30 +6,30 @@ import { col, colA, useTheme } from '../theme'
 type Report = Record<string, any>
 
 const ORDER = ['train', 'val', 'test']
-const SPLIT_NAMES: Record<string, string> = { train: 'Entrenamiento', val: 'Validación', test: 'Prueba' }
+const SPLIT_NAMES: Record<string, string> = { train: 'Training', val: 'Validation', test: 'Test' }
 const METRIC_NAMES: Record<string, string> = {
-  accuracy: 'Exactitud', balanced_accuracy: 'Exactitud balanceada', precision: 'Precisión (macro)',
-  recall: 'Sensibilidad (macro)', f1: 'F1 (macro)', r2: 'R²', mse: 'ECM', rmse: 'RECM', mae: 'EAM',
+  accuracy: 'Accuracy', balanced_accuracy: 'Balanced accuracy', precision: 'Precision (macro)',
+  recall: 'Recall (macro)', f1: 'F1 (macro)', r2: 'R²', mse: 'MSE', rmse: 'RMSE', mae: 'MAE',
 }
 
 export function EvalReport({ report }: { report: Report }) {
   return (
     <div className="eval">
       <p className="muted small">
-        {report.algo_name} · {report.features} características · filas{' '}
+        {report.algo_name} · {report.features} features · rows{' '}
         {ORDER.filter((k) => report.rows?.[k]).map((k) => `${SPLIT_NAMES[k]}: ${report.rows[k]}`).join(', ')} · {report.seconds} s
       </p>
       {report.splits && <SplitTable report={report} />}
       <div className="eval-grid">
         {report.confusion && <Confusion matrix={report.confusion} classes={report.classes} split={report.eval_split} />}
-        {report.roc?.length > 0 && <Curves title="Curva ROC" items={report.roc.map((r: any) => ({
+        {report.roc?.length > 0 && <Curves title="ROC curve" items={report.roc.map((r: any) => ({
           cls: r.class, x: r.fpr, y: r.tpr, label: `AUC ${r.auc}`,
-        }))} xLabel="falsos positivos" yLabel="verdaderos positivos" diagonal classes={report.classes} />}
-        {report.pr?.length > 0 && <Curves title="Precisión–sensibilidad" items={report.pr.map((r: any) => ({
+        }))} xLabel="false positive rate" yLabel="true positive rate" diagonal classes={report.classes} />}
+        {report.pr?.length > 0 && <Curves title="Precision–recall" items={report.pr.map((r: any) => ({
           cls: r.class, x: r.recall, y: r.precision, label: `AP ${r.ap}`,
-        }))} xLabel="sensibilidad" yLabel="precisión" classes={report.classes} />}
+        }))} xLabel="recall" yLabel="precision" classes={report.classes} />}
         {report.residuals && <Residuals r={report.residuals} split={report.eval_split} />}
-        {report.residual_hist && <Hist title="Distribución de residuales (real − predicho)" h={report.residual_hist} />}
+        {report.residual_hist && <Hist title="Residuals (actual − predicted)" h={report.residual_hist} />}
         {report.importance && <Importance items={report.importance} />}
         {report.type === 'clustering' && <ClusterStats r={report} />}
         {report.type === 'embedding' && <EmbeddingStats r={report} />}
@@ -62,11 +62,11 @@ function Confusion({ matrix, classes, split }: { matrix: number[][]; classes: st
   const big = names.length > 12
   return (
     <div className="card">
-      <h3>Matriz de confusión · {SPLIT_NAMES[split] ?? split}</h3>
+      <h3>Confusion matrix · {SPLIT_NAMES[split] ?? split}</h3>
       <div className="confusion-wrap">
         <table className={`confusion${big ? ' compact' : ''}`}>
           <thead>
-            <tr><th className="corner">real ↓ / pred →</th>{names.map((c) => <th key={c} title={c}>{abbr(c)}</th>)}</tr>
+            <tr><th className="corner">actual ↓ / predicted →</th>{names.map((c) => <th key={c} title={c}>{abbr(c)}</th>)}</tr>
           </thead>
           <tbody>
             {matrix.map((row, i) => (
@@ -86,7 +86,7 @@ function Confusion({ matrix, classes, split }: { matrix: number[][]; classes: st
           </tbody>
         </table>
       </div>
-      <p className="muted small">Diagonal = aciertos. Fuera de la diagonal: qué clase confunde con cuál.</p>
+      <p className="muted small">The diagonal counts correct answers. Everything else shows which class was mistaken for which.</p>
     </div>
   )
 }
@@ -146,9 +146,9 @@ function Residuals({ r, split }: { r: { actual: number[]; predicted: number[] };
   }, [T, r])
   return (
     <div className="card">
-      <h3>Real vs. predicho · {SPLIT_NAMES[split] ?? split}</h3>
+      <h3>Actual vs. predicted · {SPLIT_NAMES[split] ?? split}</h3>
       <canvas ref={canvas} width={240} height={240} />
-      <p className="muted small">Sobre la diagonal = predicción perfecta.</p>
+      <p className="muted small">Points on the diagonal are perfect predictions.</p>
     </div>
   )
 }
@@ -170,7 +170,7 @@ function Importance({ items }: { items: { feature: string; value: number; method
   const max = Math.max(1e-12, ...items.map((i) => Math.abs(i.value)))
   return (
     <div className="card importance">
-      <h3>Importancia de variables · {items[0]?.method}</h3>
+      <h3>Feature importance · {items[0]?.method}</h3>
       {items.map((it) => (
         <div key={it.feature} className="imp-row" title={String(it.value)}>
           <span className="imp-name">{it.feature}</span>
@@ -188,14 +188,14 @@ function ClusterStats({ r }: { r: Report }) {
       <h3>Clusters</h3>
       <table className="metrics">
         <tbody>
-          <tr><td>Clusters encontrados</td><td>{r.n_clusters}</td></tr>
-          {r.noise > 0 && <tr><td>Puntos de ruido</td><td>{r.noise}</td></tr>}
-          {r.silhouette !== undefined && <tr><td title="−1 a 1: qué tan separados y compactos">Silhouette</td><td>{fmt(r.silhouette)}</td></tr>}
-          {r.davies_bouldin !== undefined && <tr><td title="menor es mejor">Davies–Bouldin</td><td>{fmt(r.davies_bouldin)}</td></tr>}
-          {r.inertia !== undefined && <tr><td>Inercia</td><td>{fmt(r.inertia)}</td></tr>}
-          {r.iterations !== undefined && <tr><td>Iteraciones</td><td>{r.iterations}</td></tr>}
-          {r.ari !== undefined && <tr><td title="Acuerdo con las etiquetas reales (1 = perfecto, 0 = azar)">ARI vs. etiquetas</td><td>{fmt(r.ari)}</td></tr>}
-          {r.nmi !== undefined && <tr><td>NMI vs. etiquetas</td><td>{fmt(r.nmi)}</td></tr>}
+          <tr><td>Clusters found</td><td>{r.n_clusters}</td></tr>
+          {r.noise > 0 && <tr><td>Noise points</td><td>{r.noise}</td></tr>}
+          {r.silhouette !== undefined && <tr><td title="From −1 to 1: how tight and well separated the clusters are">Silhouette</td><td>{fmt(r.silhouette)}</td></tr>}
+          {r.davies_bouldin !== undefined && <tr><td title="lower is better">Davies–Bouldin</td><td>{fmt(r.davies_bouldin)}</td></tr>}
+          {r.inertia !== undefined && <tr><td>Inertia</td><td>{fmt(r.inertia)}</td></tr>}
+          {r.iterations !== undefined && <tr><td>Iterations</td><td>{r.iterations}</td></tr>}
+          {r.ari !== undefined && <tr><td title="Agreement with the true labels (1 = perfect, 0 = chance)">ARI vs. labels</td><td>{fmt(r.ari)}</td></tr>}
+          {r.nmi !== undefined && <tr><td>NMI vs. labels</td><td>{fmt(r.nmi)}</td></tr>}
         </tbody>
       </table>
       <div className="legend">
@@ -212,7 +212,7 @@ function EmbeddingStats({ r }: { r: Report }) {
     <>
       {r.explained && (
         <div className="card">
-          <h3>Varianza explicada por componente</h3>
+          <h3>Variance explained per component</h3>
           <div className="hist-bars tall">
             {r.explained.map((v: number, i: number) => <span key={i} style={{ height: `${100 * v / r.explained[0]}%` }} title={`PC${i + 1}: ${(100 * v).toFixed(1)} %`} />)}
           </div>
@@ -224,7 +224,7 @@ function EmbeddingStats({ r }: { r: Report }) {
       )}
       {r.loadings && (
         <div className="card importance">
-          <h3>Qué variables forman PC1 y PC2</h3>
+          <h3>Which features make up PC1 and PC2</h3>
           {r.loadings.map((l: any[], c: number) => (
             <div key={c}>
               <p className="muted small">PC{c + 1}</p>
@@ -241,14 +241,14 @@ function EmbeddingStats({ r }: { r: Report }) {
       )}
       {r.image_components && (
         <div className="card">
-          <h3>Componentes como imágenes</h3>
+          <h3>Components as images</h3>
           <div className="components">
             {r.image_components.map((c: any, i: number) => <Component key={i} c={c} i={i} />)}
           </div>
-          <p className="muted small">Claro = peso positivo, oscuro = negativo.</p>
+          <p className="muted small">Light is a positive weight, dark is negative.</p>
         </div>
       )}
-      {r.points && <div className="card"><h3>Embedding</h3><p className="muted small">{r.points} puntos · {r.device ?? 'cpu'}</p></div>}
+      {r.points && <div className="card"><h3>Embedding</h3><p className="muted small">{r.points} points · {r.device ?? 'cpu'}</p></div>}
     </>
   )
 }

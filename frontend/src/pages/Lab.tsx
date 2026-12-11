@@ -8,10 +8,8 @@ import { NetworkView, WeightHistograms, type Activations, type Weights } from '.
 const CHANNELS = ['dataset', 'boundary', 'weights', 'activations']
 const ACTIVE = new Set(['queued', 'running', 'paused'])
 
-const LOSS_SERIES: Series[] = [
-  { key: 'loss', label: 'pérdida', color: 'c8' },
-  { key: 'acc', label: 'exactitud', color: 'c3', scale: 'y2' },
-]
+const LOSS_SERIES: Series[] = [{ key: 'loss', label: 'loss', color: 'c8' }]
+const ACC_SERIES: Series[] = [{ key: 'acc', label: 'accuracy', color: 'c3' }]
 
 interface Form {
   points: number; classes: number; noise: number; hidden: string; activation: string
@@ -132,58 +130,58 @@ export function Lab({ user, devices, dataset, onDatasetChange }: {
   return (
     <div className="lab">
 
-      {blocked && <div className="banner warn">⚠ {avail?.message ?? 'El laboratorio no está disponible en este momento'}</div>}
+      {blocked && <div className="banner warn">⚠ {avail?.message ?? 'The lab is not available right now'}</div>}
       {user.role === 'admin' && avail?.host && (avail.host.owner_active || avail.host.state && avail.host.state !== 'running') && (
         <div className="banner info">
-          Estado del host: {avail.host.state ?? '—'}{avail.host.owner_active ? ` · en uso (${avail.host.owner_reason})` : ''}
-          {!avail.guest_allowed && ' · los invitados no pueden entrenar ahora'}
+          Host: {avail.host.state ?? '—'}{avail.host.owner_active ? ` · in use (${avail.host.owner_reason})` : ''}
+          {!avail.guest_allowed && ' · guests cannot train right now'}
         </div>
       )}
-      {notice && <div className="banner warn" onClick={() => setNotice(null)}>⚠ {notice} <small>(clic para cerrar)</small></div>}
+      {notice && <div className="banner warn" onClick={() => setNotice(null)}>⚠ {notice} <small>(click to close)</small></div>}
 
       <main>
         <aside>
           <section className="card">
-            <h2>Nuevo entrenamiento · MLP 2D</h2>
-            <label>Datos
+            <h2>2D network</h2>
+            <label>Data
               <select value={dataset ?? ''} onChange={(e) => onDatasetChange(e.target.value || null)}>
-                <option value="">Espirales generadas</option>
+                <option value="">Generated spirals</option>
                 {datasets.map((d) => <option key={d.id} value={d.id}>{d.name} ({d.rows})</option>)}
               </select>
             </label>
             <div className="grid2">
               {!dataset && <>
-                <label>Puntos<input type="number" min={50} max={5000} value={form.points} onChange={set('points')} /></label>
-                <label>Clases<input type="number" min={2} max={5} value={form.classes} onChange={set('classes')} /></label>
-                <label>Ruido<input type="number" step={0.05} min={0} max={1} value={form.noise} onChange={set('noise')} /></label>
+                <label>Points<input type="number" min={50} max={5000} value={form.points} onChange={set('points')} /></label>
+                <label>Classes<input type="number" min={2} max={5} value={form.classes} onChange={set('classes')} /></label>
+                <label>Noise<input type="number" step={0.05} min={0} max={1} value={form.noise} onChange={set('noise')} /></label>
               </>}
-              <label>Capas ocultas<input value={form.hidden} onChange={set('hidden')} placeholder="16, 16" /></label>
-              <label>Activación
+              <label>Hidden layers<input value={form.hidden} onChange={set('hidden')} placeholder="16, 16" /></label>
+              <label>Activation
                 <select value={form.activation} onChange={set('activation')}>
                   {['tanh', 'relu', 'leaky_relu', 'gelu', 'sigmoid'].map((a) => <option key={a}>{a}</option>)}
                 </select>
               </label>
-              <label>Optimizador
+              <label>Optimizer
                 <select value={form.optimizer} onChange={set('optimizer')}>
                   <option>adam</option><option>sgd</option>
                 </select>
               </label>
               <label>Learning rate<input type="number" step={0.001} min={0.00001} max={1} value={form.lr} onChange={set('lr')} /></label>
               <label>Batch<input type="number" min={1} max={5000} value={form.batch_size} onChange={set('batch_size')} /></label>
-              <label>Pasos<input type="number" min={1} max={50000} value={form.steps} onChange={set('steps')} /></label>
-              <label>Dispositivo
+              <label>Steps<input type="number" min={1} max={50000} value={form.steps} onChange={set('steps')} /></label>
+              <label>Device
                 <select value={form.device} onChange={set('device')}>
                   {devices?.available.map((d) => <option key={d}>{d}</option>)}
                 </select>
               </label>
             </div>
             {error && <p className="error">{error}</p>}
-            <button onClick={start} disabled={blocked} title={blocked ? avail?.message ?? '' : ''}>▶ Entrenar</button>
+            <button onClick={start} disabled={blocked} title={blocked ? avail?.message ?? '' : ''}>Train</button>
           </section>
 
           <section className="card runs">
             <h2>Runs</h2>
-            {runs.length === 0 && <p className="muted small">Aún no hay entrenamientos.</p>}
+            {runs.length === 0 && <p className="muted small">No runs yet.</p>}
             <ul>
               {runs.map((r) => (
                 <li key={r.id} className={r.id === selected ? 'active' : ''} onClick={() => select(r.id)}>
@@ -200,7 +198,7 @@ export function Lab({ user, devices, dataset, onDatasetChange }: {
         </aside>
 
         <section className="live">
-          {!run && <div className="empty muted">Lanza un entrenamiento o elige un run para verlo en vivo.</div>}
+          {!run && <div className="empty muted">Press Train, or pick a run on the left. A spiral takes about ten seconds.</div>}
           {run && (
             <>
               <div className="card toolbar">
@@ -208,36 +206,39 @@ export function Lab({ user, devices, dataset, onDatasetChange }: {
                 <span className={`pill ${run.status}`}>{run.status}</span>
                 {lastPoint && (
                   <span className="muted small">
-                    paso {lastPoint.step} · pérdida {lastPoint.loss?.toFixed(4)} · exactitud {(100 * lastPoint.acc).toFixed(1)}%
+                    step {lastPoint.step} · loss {lastPoint.loss?.toFixed(4)} · accuracy {(100 * lastPoint.acc).toFixed(1)}%
                   </span>
                 )}
                 <div className="spacer" />
                 {ACTIVE.has(run.status) && (
                   <>
-                    <label className="lr">LR en vivo
+                    <label className="lr">Live LR
                       <input type="range" min={-5} max={0} step={0.05}
                         value={Math.log10(liveLr ?? lastPoint?.lr ?? Number(run.config.lr ?? 0.01))}
                         onChange={(e) => sendLr(Number((10 ** Number(e.target.value)).toPrecision(3)))} />
                       <code>{(liveLr ?? lastPoint?.lr ?? Number(run.config.lr)).toExponential(1)}</code>
                     </label>
                     {run.status === 'paused'
-                      ? <button className="small" onClick={() => control('resume')}>▶ Reanudar</button>
-                      : <button className="small" onClick={() => control('pause')}>⏸ Pausar</button>}
-                    <button className="small danger" onClick={() => control('stop')}>■ Detener</button>
+                      ? <button className="small" onClick={() => control('resume')}>Resume</button>
+                      : <button className="small" onClick={() => control('pause')}>Pause</button>}
+                    <button className="small danger" onClick={() => control('stop')}>Stop</button>
                   </>
                 )}
               </div>
               {run.summary && (
                 <div className="card small muted">
-                  Resumen: {Object.entries(run.summary).map(([k, v]) => `${k}=${typeof v === 'number' ? +v.toFixed(4) : v}`).join(' · ')}
+                  Summary: {Object.entries(run.summary).map(([k, v]) => `${k}=${typeof v === 'number' ? +v.toFixed(4) : v}`).join(' · ')}
                 </div>
               )}
-              <div className="card"><LiveChart title="Entrenamiento" series={LOSS_SERIES} data={cols.current} version={version} /></div>
+              <div className="row charts2">
+                <div className="card grow"><LiveChart title="Loss" series={LOSS_SERIES} data={cols.current} version={version} legend={false} /></div>
+                <div className="card grow"><LiveChart title="Accuracy" series={ACC_SERIES} data={cols.current} version={version} legend={false} /></div>
+              </div>
               <div className="row">
                 <div className="card"><BoundaryView dataset={liveData} boundary={boundary} /></div>
                 <div className="card grow"><NetworkView weights={weights} activations={activations} /></div>
               </div>
-              <div className="card"><h3>Distribución de pesos por capa</h3><WeightHistograms weights={weights} /></div>
+              <div className="card"><h3>Weights per layer</h3><WeightHistograms weights={weights} /></div>
             </>
           )}
         </section>

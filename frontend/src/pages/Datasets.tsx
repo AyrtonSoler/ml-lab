@@ -11,7 +11,7 @@ import { CorrHeatmap, Scatter } from '../components/Scatter'
 type View = 'summary' | 'table' | 'relations' | 'images' | 'prepare' | 'text'
 
 const ICON: Record<string, string> = { image: '▦', tabular: '☰', text: '¶' }
-const KIND_NAME: Record<string, string> = { image: 'imágenes', tabular: 'tabla', text: 'texto' }
+const KIND_NAME: Record<string, string> = { image: 'images', tabular: 'table', text: 'text' }
 
 export function playgroundReady(ds: DatasetDetail): boolean {
   const p = ds.profile
@@ -76,7 +76,7 @@ export function Datasets({ user, onTrain }: { user: User; onTrain: (datasetId: s
   }
 
   async function remove(ds: DatasetRow) {
-    if (!window.confirm(`¿Borrar el dataset "${ds.name}"? Esta acción no se puede deshacer.`)) return
+    if (!window.confirm(`Delete the dataset "${ds.name}"? This cannot be undone.`)) return
     await api.deleteDataset(ds.id)
     setSelected(null); refresh()
   }
@@ -96,26 +96,26 @@ export function Datasets({ user, onTrain }: { user: User; onTrain: (datasetId: s
       <aside>
         <section className={`card dropzone ${dragOver ? 'over' : ''}`}
           onDragOver={(e) => { e.preventDefault(); setDragOver(true) }} onDragLeave={() => setDragOver(false)} onDrop={onDrop}>
-          <h2>Cargar datos</h2>
-          <p className="muted small">Arrastra un archivo aquí: CSV, TSV, Parquet, NPZ o un ZIP de imágenes con una carpeta por clase.
-            Para modelos de lenguaje, sube un texto en UTF-8 marcando «es texto».</p>
+          <h2>Add data</h2>
+          <p className="muted small">Drop a file here: CSV, TSV, Parquet, NPZ, or a ZIP of images with one folder per class.
+            For language models, upload UTF-8 text and tick “This is text”.</p>
           <input ref={fileInput} type="file" hidden accept={asText ? '.txt,.md,.py,.json,.csv,.tsv' : '.csv,.tsv,.txt,.parquet,.npz,.zip'}
             onChange={(e) => { const f = e.target.files?.[0]; if (f) sendFile(f); e.target.value = '' }} />
           <div className="row-controls">
             <button onClick={() => fileInput.current?.click()} disabled={upload !== null}>
-              {upload !== null ? `Subiendo ${Math.round(upload * 100)}%…` : 'Elegir archivo'}
+              {upload !== null ? `Uploading ${Math.round(upload * 100)}%…` : 'Choose file'}
             </button>
-            <button className="ghost" onClick={() => { setCreating(true); setSelected(null) }}>✎ Crear 2D</button>
+            <button className="ghost" onClick={() => { setCreating(true); setSelected(null) }}>Create 2D</button>
           </div>
           <label className="check small"><input type="checkbox" checked={asText} onChange={(e) => setAsText(e.target.checked)} />
-            es texto (para modelos de lenguaje)</label>
+            This is text (for language models)</label>
           {list?.quota_bytes && (
-            <small className="muted">Espacio usado: {mb(list.usage_bytes)} de {mb(list.quota_bytes)}</small>
+            <small className="muted">Using {mb(list.usage_bytes)} of {mb(list.quota_bytes)}</small>
           )}
         </section>
 
         <section className="card dslist">
-          <h2>Integrados</h2>
+          <h2>Built-in</h2>
           <ul>
             {list?.builtin.map((b) => (
               <li key={b.key} className={selected === b.id ? 'active' : ''} onClick={() => loadBuiltin(b)} title={b.description}>
@@ -123,15 +123,15 @@ export function Datasets({ user, onTrain }: { user: User; onTrain: (datasetId: s
                 <span className="grow">{b.name}</span>
                 {b.status === 'ready' && <span className="dot done" />}
                 {b.status === 'available' && (
-                  <span className="muted small">{b.download_mb ? (user.role === 'admin' ? `↓ ${b.download_mb} MB` : 'solo admin') : 'cargar'}</span>
+                  <span className="muted small">{b.download_mb ? (user.role === 'admin' ? `↓ ${b.download_mb} MB` : 'admin only') : 'add'}</span>
                 )}
-                {b.status === 'downloading' && <span className="muted small">descargando…</span>}
+                {b.status === 'downloading' && <span className="muted small">downloading…</span>}
                 {b.status.startsWith('error') && <span className="error small" title={b.status}>error</span>}
               </li>
             ))}
           </ul>
-          <h2>Mis datasets</h2>
-          {own.length === 0 && <p className="muted small">Aún no subes ni creas datasets.</p>}
+          <h2>Your datasets</h2>
+          {own.length === 0 && <p className="muted small">Nothing uploaded or created yet.</p>}
           <ul>
             {own.map((d) => (
               <li key={d.id} className={selected === d.id ? 'active' : ''} onClick={() => open(d.id)}>
@@ -149,11 +149,11 @@ export function Datasets({ user, onTrain }: { user: User; onTrain: (datasetId: s
         {error && <div className="banner warn inline">⚠ {error}</div>}
         {creating && (
           <div className="card">
-            <h2>Nuevo dataset 2D</h2>
+            <h2>New 2D dataset</h2>
             <Editor2D onCreated={async (ds) => { await refresh(); open(ds.id) }} />
           </div>
         )}
-        {!creating && !selected && <div className="empty muted">Elige un dataset, sube uno o crea uno en 2D.</div>}
+        {!creating && !selected && <div className="empty muted">Pick a dataset on the left, upload a file, or draw a 2D one.</div>}
         {!creating && selected && !detail && <div className="empty muted">Cargando…</div>}
         {!creating && detail && (
           <>
@@ -161,30 +161,30 @@ export function Datasets({ user, onTrain }: { user: User; onTrain: (datasetId: s
               <strong>{detail.name}</strong>
               <span className="tag">{KIND_NAME[detail.kind]}</span>
               <span className="muted small">
-                {detail.kind === 'text' ? `${(detail.meta.chars ?? 0).toLocaleString()} caracteres · ${detail.meta.vocab} distintos` : `${detail.rows.toLocaleString()} ${detail.kind === 'image' ? 'imágenes' : 'filas'}`}
-                {detail.kind === 'tabular' && ` · ${detail.cols} columnas`} · {mb(detail.size_bytes)} · {detail.source}
+                {detail.kind === 'text' ? `${(detail.meta.chars ?? 0).toLocaleString()} characters · ${detail.meta.vocab} distinct` : `${detail.rows.toLocaleString()} ${detail.kind === 'image' ? 'images' : 'rows'}`}
+                {detail.kind === 'tabular' && ` · ${detail.cols} columns`} · {mb(detail.size_bytes)} · {detail.source}
               </span>
               <div className="spacer" />
-              {playgroundReady(detail) && <button className="small" title="Usa las 2 primeras columnas numéricas como x1, x2 y el objetivo como clase" onClick={() => onTrain(detail.id)}>▶ Entrenar MLP con estos datos</button>}
+              {playgroundReady(detail) && <button className="small" title="Uses the first 2 numeric columns as x1 and x2, and the target as the class" onClick={() => onTrain(detail.id)}>Train a 2D network on this</button>}
               {canEdit && (detail.owner_id !== null || user.role === 'admin') && (
-                <button className="small danger" onClick={() => remove(detail)}>Borrar</button>
+                <button className="small danger" onClick={() => remove(detail)}>Delete</button>
               )}
             </div>
             {detail.meta.description && <p className="muted small">{detail.meta.description}</p>}
             <div className="tabs">
               {(detail.kind === 'tabular'
-                ? [['summary', 'Resumen'], ['table', 'Tabla'], ['relations', 'Relaciones'], ['prepare', 'Preparar']]
-                : detail.kind === 'text' ? [['summary', 'Resumen'], ['text', 'Texto']]
-                : [['summary', 'Resumen'], ['images', 'Imágenes'], ['prepare', 'Preparar']]
+                ? [['summary', 'Summary'], ['table', 'Table'], ['relations', 'Relations'], ['prepare', 'Prepare']]
+                : detail.kind === 'text' ? [['summary', 'Summary'], ['text', 'Text']]
+                : [['summary', 'Summary'], ['images', 'Images'], ['prepare', 'Prepare']]
               ).map(([k, l]) => <button key={k} className={view === k ? 'tab active' : 'tab'} onClick={() => setView(k as View)}>{l}</button>)}
             </div>
 
             {view === 'summary' && detail.kind === 'tabular' && (
               <div className="card">
                 <p className="small muted">
-                  Objetivo: <b>{detail.profile.target?.name ?? 'ninguno'}</b>
-                  {detail.profile.target && ` (${detail.profile.target.task === 'classification' ? 'clasificación' : 'regresión'})`}
-                  {canEdit && detail.profile.target && <> · <a onClick={() => setTarget(null)}>quitar</a></>}
+                  Target: <b>{detail.profile.target?.name ?? 'none'}</b>
+                  {detail.profile.target && ` (${detail.profile.target.task})`}
+                  {canEdit && detail.profile.target && <> · <a onClick={() => setTarget(null)}>remove</a></>}
                 </p>
                 <ColumnCards columns={detail.profile.columns ?? []} rows={detail.rows} target={detail.profile.target?.name}
                   onTarget={canEdit ? (c) => setTarget(c) : undefined} />
@@ -193,11 +193,11 @@ export function Datasets({ user, onTrain }: { user: User; onTrain: (datasetId: s
             {view === 'summary' && detail.kind === 'image' && (
               <div className="card">
                 <p className="small">
-                  {detail.profile.shape?.join(' × ')} · {detail.profile.classes?.length} clases
-                  {detail.profile.split && ` · split oficial: ${detail.profile.split.train.toLocaleString()} entrenamiento / ${detail.profile.split.test.toLocaleString()} prueba`}
-                  {' · '}media de píxel {detail.profile.pixel_mean?.join(', ')}
+                  {detail.profile.shape?.join(' × ')} · {detail.profile.classes?.length} classes
+                  {detail.profile.split && ` · official split: ${detail.profile.split.train.toLocaleString()} train / ${detail.profile.split.test.toLocaleString()} test`}
+                  {' · '}pixel mean {detail.profile.pixel_mean?.join(', ')}
                 </p>
-                <ColumnCards rows={detail.rows} columns={[{ name: 'clase', kind: 'categorical', dtype: 'int', missing: 0,
+                <ColumnCards rows={detail.rows} columns={[{ name: 'class', kind: 'categorical', dtype: 'int', missing: 0,
                   unique: detail.profile.classes?.length ?? 0, top: detail.profile.classes }]} />
               </div>
             )}
@@ -212,7 +212,7 @@ export function Datasets({ user, onTrain }: { user: User; onTrain: (datasetId: s
                 <div className="card">
                   {numeric.length >= 1
                     ? <Scatter id={detail.id} numeric={numeric} all={allCols} defaultColor={detail.profile.target?.name} />
-                    : <p className="muted">No hay columnas numéricas para graficar.</p>}
+                    : <p className="muted">There are no numeric columns to plot.</p>}
                 </div>
                 {detail.profile.correlation && (
                   <div className="card grow"><CorrHeatmap {...detail.profile.correlation} /></div>

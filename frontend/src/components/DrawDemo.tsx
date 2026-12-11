@@ -130,7 +130,7 @@ export function DrawDemo() {
         ctx.filter = 'none'
         askRef.current()
       }, 350)
-    }).catch((e) => { setErr(`No se pudo abrir la cámara: ${e.message}`); setCam(false) })
+    }).catch((e) => { setErr(`Could not open the camera: ${e.message}`); setCam(false) })
     return () => { window.clearInterval(timer); stream?.getTracks().forEach((t) => t.stop()) }
   }, [T, cam, invert, info])
 
@@ -157,19 +157,19 @@ export function DrawDemo() {
     <div className="draw-demo">
       <div className="card">
         <div className="row-controls">
-          <label className="inline">Red
+          <label className="inline">Network
             <select value={runId} onChange={(e) => setRunId(e.target.value)}>
-              {runs.length === 0 && <option value="">— entrena primero una red de imágenes en «Redes» —</option>}
+              {runs.length === 0 && <option value="">Train an image network under Experiment → Neural networks first</option>}
               {runs.map((r) => (
                 <option key={r.id} value={r.id}>{r.id.slice(0, 6)} · {datasets.find((d) => d.id === r.config.dataset)?.name ?? String(r.config.dataset)}
                   {r.summary?.accuracy !== undefined ? ` · ${(100 * Number(r.summary.accuracy)).toFixed(1)} %` : ''}</option>
               ))}
             </select>
           </label>
-          {info && <span className="muted small">entrada {h}×{w}{c === 3 ? ' a color' : ''} · {names.length} clases</span>}
+          {info && <span className="muted small">input {h}×{w}{c === 3 ? ', color' : ''} · {names.length} classes</span>}
         </div>
-        <p className="muted small">Dibuja con el mouse (clic derecho borra) o usa la cámara. La red ve la versión pequeña de la derecha;
-          la imagen de la cámara no sale de tu navegador, solo esa versión reducida.</p>
+        <p className="muted small">Draw with the mouse (right-click erases) or use the camera. The network sees the small version on the right.
+          Camera frames stay in your browser; only that small version is sent.</p>
       </div>
       <div className="row">
         <div className="card">
@@ -178,21 +178,21 @@ export function DrawDemo() {
             onPointerMove={stroke} onPointerUp={() => { drawing.current = false; last.current = null; ask() }} />
           <video ref={video} hidden muted playsInline />
           <div className="row-controls">
-            <button className="small ghost" onClick={clear} disabled={cam}>Borrar</button>
-            <label className="inline small">pincel<input type="range" min={6} max={40} value={brush} onChange={(e) => setBrush(Number(e.target.value))} /></label>
+            <button className="small ghost" onClick={clear} disabled={cam}>Clear</button>
+            <label className="inline small">brush<input type="range" min={6} max={40} value={brush} onChange={(e) => setBrush(Number(e.target.value))} /></label>
             {c === 1 && <label className="check small"><input type="checkbox" checked={center} onChange={(e) => setCenter(e.target.checked)} />centrar y escalar</label>}
           </div>
           <div className="row-controls">
-            <button className="small" onClick={() => setCam(!cam)}>{cam ? '■ Apagar cámara' : '📷 Cámara'}</button>
-            {cam && <label className="check small"><input type="checkbox" checked={invert} onChange={(e) => setInvert(e.target.checked)} />invertir (tinta oscura en papel claro)</label>}
+            <button className="small" onClick={() => setCam(!cam)}>{cam ? 'Stop camera' : 'Use camera'}</button>
+            {cam && <label className="check small"><input type="checkbox" checked={invert} onChange={(e) => setInvert(e.target.checked)} />invert (dark ink on light paper)</label>}
           </div>
           {err && <p className="error small">{err}</p>}
         </div>
         <div className="card grow">
-          {!ex && <p className="muted">Dibuja algo para ver qué responde la red.</p>}
+          {!ex && <p className="muted">Draw something to see what the network answers.</p>}
           {ex && (
             <>
-              <h3>Respuesta <span className="muted small">— clic en una clase para explicar esa en vez de la ganadora</span></h3>
+              <h3>Answer <span className="muted small">Click a class to explain it instead of the winner</span></h3>
               <div className="probs">
                 {order.slice(0, 10).map(([p, i]) => (
                   <div key={i} className={i === ex.target ? 'on' : ''} onClick={() => setTarget(i === target ? null : i)}>
@@ -203,23 +203,23 @@ export function DrawDemo() {
                 ))}
               </div>
               <div className="explain-maps">
-                <figure><Pixels b64={input!} h={h} w={w} c={c} size={150} /><figcaption>lo que ve</figcaption></figure>
-                <figure><Overlay base={input!} heat={ex.saliency} h={h} w={w} c={c} /><figcaption title="Qué píxeles cambiarían más la respuesta si los tocaras (SmoothGrad)">saliencia</figcaption></figure>
+                <figure><Pixels b64={input!} h={h} w={w} c={c} size={150} /><figcaption>what it sees</figcaption></figure>
+                <figure><Overlay base={input!} heat={ex.saliency} h={h} w={w} c={c} /><figcaption title="Which pixels would change the answer most if you touched them (SmoothGrad)">saliency</figcaption></figure>
                 {ex.gradcam && <figure><Overlay base={input!} heat={ex.gradcam.map} h={h} w={w} c={c} />
-                  <figcaption title={`Regiones del mapa de la capa ${ex.gradcam.layer} (${ex.gradcam.hw.join('×')}) que apoyan la respuesta`}>Grad-CAM (capa {ex.gradcam.layer})</figcaption></figure>}
+                  <figcaption title={`Regions of the layer ${ex.gradcam.layer} map (${ex.gradcam.hw.join('×')}) that support the answer`}>Grad-CAM (layer {ex.gradcam.layer})</figcaption></figure>}
               </div>
-              <p className="muted small">Explicando «{names[ex.target] ?? ex.target}». Saliencia: los píxeles a los que la respuesta es más sensible.
-                Grad-CAM: las zonas que la última capa convolucional usa como evidencia.</p>
+              <p className="muted small">Explaining “{names[ex.target] ?? ex.target}”. Saliency marks the pixels the answer is most sensitive to.
+                Grad-CAM marks the areas the last convolution layer uses as evidence.</p>
             </>
           )}
         </div>
       </div>
       {ex && (
         <div className="card">
-          <h3>Lo que ve cada capa <span className="muted small">— los 8 canales más activos de cada capa convolucional; barras para las capas densas</span></h3>
+          <h3>What each layer sees <span className="muted small">The 8 most active channels of each convolution layer, and bars for dense layers</span></h3>
           {ex.layers.map((l) => (
             <div key={l.block} className="layer-row">
-              <span className="muted small">capa {l.block} · {l.shape.join('×')}</span>
+              <span className="muted small">layer {l.block} · {l.shape.join('×')}</span>
               {l.kind === 'maps'
                 ? l.maps.map((m, j) => <Pixels key={j} b64={m} h={l.hw[0]} w={l.hw[1]} colormap size={Math.min(72, Math.max(36, l.hw[0] * 4))} title={`canal ${l.channels[j]}`} />)
                 : <Strip values={l.values} />}

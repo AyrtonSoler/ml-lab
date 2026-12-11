@@ -61,7 +61,7 @@ export function BoundaryView({ dataset, boundary }: { dataset: Dataset | null; b
   return (
     <figure className="panel-figure">
       <canvas ref={canvas} width={SIZE} height={SIZE} className="square" />
-      <figcaption>Frontera de decisión {boundary ? `· paso ${boundary.step}` : ''}</figcaption>
+      <figcaption>Decision boundary {boundary ? `· step ${boundary.step}` : ''}</figcaption>
     </figure>
   )
 }

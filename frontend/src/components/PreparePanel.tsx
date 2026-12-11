@@ -9,10 +9,10 @@ const DEFAULT: Recipe = {
 }
 
 const HELP: Record<string, string> = {
-  standard: 'Resta la media y divide entre la desviación estándar (media 0, σ 1).',
-  minmax: 'Lleva cada columna al rango [0, 1].',
-  robust: 'Usa mediana y rango intercuartil: resiste valores atípicos.',
-  none: 'Deja los valores como vienen.',
+  standard: 'Subtracts the mean and divides by the standard deviation (mean 0, σ 1).',
+  minmax: 'Maps each column to the range [0, 1].',
+  robust: 'Uses the median and interquartile range, so outliers matter less.',
+  none: 'Leaves the values as they are.',
 }
 
 export function PreparePanel({ ds }: { ds: DatasetDetail }) {
@@ -37,44 +37,44 @@ export function PreparePanel({ ds }: { ds: DatasetDetail }) {
       <div className="card inner">
         <div className="grid3">
           {tabular && (
-            <label>Objetivo
+            <label>Target
               <select value={r.target ?? ''} onChange={(e) => set('target', e.target.value || null)}>
-                <option value="">(sin objetivo: no supervisado)</option>
+                <option value="">(no target: unsupervised)</option>
                 {cols.map((c) => <option key={c}>{c}</option>)}
               </select>
             </label>
           )}
-          <label>Validación: {Math.round(r.val * 100)}%
+          <label>Validation: {Math.round(r.val * 100)}%
             <input type="range" min={0} max={0.4} step={0.05} value={r.val} onChange={(e) => set('val', Number(e.target.value))} /></label>
-          <label>Prueba: {Math.round(r.test * 100)}%
+          <label>Test: {Math.round(r.test * 100)}%
             <input type="range" min={0} max={0.5} step={0.05} value={r.test} onChange={(e) => set('test', Number(e.target.value))} /></label>
           {tabular && <>
-            <label>Faltantes
+            <label>Missing values
               <select value={r.missing} onChange={(e) => set('missing', e.target.value)}>
-                <option value="median">rellenar con mediana</option><option value="mean">rellenar con media</option>
-                <option value="most_frequent">valor más frecuente</option><option value="zero">rellenar con 0</option>
-                <option value="drop">eliminar filas</option>
+                <option value="median">fill with the median</option><option value="mean">fill with the mean</option>
+                <option value="most_frequent">fill with the most common value</option><option value="zero">fill with 0</option>
+                <option value="drop">drop those rows</option>
               </select></label>
-            <label>Escalado
+            <label>Scaling
               <select value={r.scaling} onChange={(e) => set('scaling', e.target.value)} title={HELP[r.scaling]}>
-                <option value="standard">estandarizar (z-score)</option><option value="minmax">min-max [0,1]</option>
-                <option value="robust">robusto (mediana/IQR)</option><option value="none">ninguno</option>
+                <option value="standard">standardize (z-score)</option><option value="minmax">min-max [0,1]</option>
+                <option value="robust">robust (median/IQR)</option><option value="none">none</option>
               </select></label>
-            <label>Categóricas
+            <label>Categories
               <select value={r.encoding} onChange={(e) => set('encoding', e.target.value)}>
                 <option value="onehot">one-hot</option><option value="ordinal">ordinal</option>
               </select></label>
           </>}
-          <label className="check"><input type="checkbox" checked={r.stratify} onChange={(e) => set('stratify', e.target.checked)} /> estratificar por clase</label>
+          <label className="check"><input type="checkbox" checked={r.stratify} onChange={(e) => set('stratify', e.target.checked)} /> keep class proportions in each split</label>
           {ds.meta.predefined_split && (
-            <label className="check"><input type="checkbox" checked={r.use_predefined_split} onChange={(e) => set('use_predefined_split', e.target.checked)} /> usar el split oficial entrenamiento/prueba</label>
+            <label className="check"><input type="checkbox" checked={r.use_predefined_split} onChange={(e) => set('use_predefined_split', e.target.checked)} /> use the official train/test split</label>
           )}
-          <label>Semilla<input type="number" min={0} value={r.seed} onChange={(e) => set('seed', Number(e.target.value))} /></label>
+          <label>Seed<input type="number" min={0} value={r.seed} onChange={(e) => set('seed', Number(e.target.value))} /></label>
         </div>
         <div className="split-bar">
           <span style={{ width: `${train}%` }} className="s-train">entrenamiento {train}%</span>
           {r.val > 0 && <span style={{ width: `${r.val * 100}%` }} className="s-val">val {Math.round(r.val * 100)}%</span>}
-          {r.test > 0 && <span style={{ width: `${r.test * 100}%` }} className="s-test">prueba {Math.round(r.test * 100)}%</span>}
+          {r.test > 0 && <span style={{ width: `${r.test * 100}%` }} className="s-test">test {Math.round(r.test * 100)}%</span>}
         </div>
         {tabular && <small className="muted">{HELP[r.scaling]}</small>}
         {error && <p className="error">{error}</p>}
@@ -84,30 +84,30 @@ export function PreparePanel({ ds }: { ds: DatasetDetail }) {
       {res && (
         <div className="card inner">
           <p className="ok-text small">
-            ✓ El escalado y la imputación se ajustaron solo con el set de <b>entrenamiento</b> y luego se aplicaron a
-            validación y prueba. Así el modelo nunca “ve” estadísticas de los datos con los que se evalúa (sin data leakage).
+            Scaling and fill values were computed on the <b>training</b> split only, then applied to validation and
+            test. The model never sees statistics from the data it is scored on, so nothing leaks.
           </p>
           <div className="splits">
             {(['train', 'val', 'test'] as const).filter((k) => res.splits[k]).map((k) => [k, res.splits[k]] as [string, any]).map(([k, v]) => (
               <div key={k} className="split-card">
-                <strong>{k === 'train' ? 'Entrenamiento' : k === 'val' ? 'Validación' : 'Prueba'}</strong>
-                <span>{v.rows.toLocaleString()} filas</span>
+                <strong>{k === 'train' ? 'Training' : k === 'val' ? 'Validation' : 'Test'}</strong>
+                <span>{v.rows.toLocaleString()} rows</span>
                 {v.class_counts && <ClassBar counts={v.class_counts} names={res.classes ?? []} />}
-                {v.target_mean !== undefined && <small className="muted">objetivo: media {fmt(v.target_mean)} · σ {fmt(v.target_std)}</small>}
+                {v.target_mean !== undefined && <small className="muted">target: mean {fmt(v.target_mean)} · σ {fmt(v.target_std)}</small>}
               </div>
             ))}
           </div>
           {tabular && (
             <>
               <p className="small muted">
-                Tarea: <b>{res.task === 'classification' ? 'clasificación' : res.task === 'regression' ? 'regresión' : 'sin objetivo'}</b>
-                {' · '}{res.numeric.length} numéricas, {res.categorical.length} categóricas ({res.encoding})
-                {' → '}<b>{res.features_out}</b> características de entrada
-                {res.rows_dropped > 0 && ` · ${res.rows_dropped} filas descartadas`}
+                Task: <b>{res.task === 'classification' ? 'classification' : res.task === 'regression' ? 'regression' : 'no target'}</b>
+                {' · '}{res.numeric.length} numeric, {res.categorical.length} categorical ({res.encoding})
+                {' → '}<b>{res.features_out}</b> input features
+                {res.rows_dropped > 0 && ` · ${res.rows_dropped} rows dropped`}
               </p>
               {res.preview.rows.length > 0 && (
                 <div className="preview">
-                  <small className="muted">Primeras filas de entrenamiento ya transformadas:</small>
+                  <small className="muted">First training rows after the transform:</small>
                   <table><thead><tr>{res.preview.columns.map((c: string) => <th key={c}>{c}</th>)}</tr></thead>
                     <tbody>{res.preview.rows.map((row: number[], i: number) => <tr key={i}>{row.map((v, j) => <td key={j}>{fmt(v)}</td>)}</tr>)}</tbody>
                   </table>
@@ -117,8 +117,8 @@ export function PreparePanel({ ds }: { ds: DatasetDetail }) {
           )}
           {!tabular && (
             <p className="small muted">
-              Normalización calculada con entrenamiento: media de píxel {res.pixel_mean.join(', ')} · σ {res.pixel_std.join(', ')}
-              {res.predefined_split ? ' · split oficial' : ''}
+              Normalization from the training split: pixel mean {res.pixel_mean.join(', ')} · σ {res.pixel_std.join(', ')}
+              {res.predefined_split ? ' · official split' : ''}
             </p>
           )}
         </div>

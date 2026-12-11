@@ -17,14 +17,14 @@ interface Episode {
 interface Population { generation: number; fitness: number[]; elites: number; history: [number, number, number][] }
 
 const ENVS = [
-  { key: 'pendulo', name: 'Carro y péndulo', help: 'Empuja el carro a izquierda o derecha para que el palo no se caiga. +1 por cada instante en pie (máx. 500).' },
-  { key: 'serpiente', name: 'Serpiente', help: 'Come la comida (+10) sin chocar con las paredes ni consigo misma (−10). Crece al comer.' },
-  { key: 'atrapa', name: 'Atrapa', help: 'Mueve la canasta: fruta +1, piedra −1. Juego propio del laboratorio.' },
+  { key: 'pendulo', name: 'Cart and pole', help: 'Push the cart left or right to keep the pole up. +1 for every step it stays up, 500 at most.' },
+  { key: 'serpiente', name: 'Snake', help: 'Eat the food (+10) without hitting a wall or itself (−10). It grows as it eats.' },
+  { key: 'atrapa', name: 'Catch', help: 'Move the basket. Fruit is +1, a rock is −1. A small game made for this lab.' },
 ]
 const ALGOS: Record<string, { name: string; help: string; tag: string }> = {
-  dqn: { name: 'DQN', tag: '(DQN)', help: 'Aprende el valor Q de cada acción en cada estado y elige la de mayor valor. Explora al azar con probabilidad ε.' },
-  ppo: { name: 'PPO', tag: '(PPO)', help: 'Aprende directamente las probabilidades de cada acción (política) y un crítico que estima cuánto vale cada estado.' },
-  neuro: { name: 'Neuroevolución', tag: '(neuroevolución)', help: 'Sin gradientes: una población de redes juega, las mejores sobreviven y se copian con mutaciones.' },
+  dqn: { name: 'DQN', tag: '(DQN)', help: 'Learns a value Q for each action in each state and picks the highest. With probability ε it tries a random action instead.' },
+  ppo: { name: 'PPO', tag: '(PPO)', help: 'Learns the probability of each action directly (the policy), plus a critic that estimates what each state is worth.' },
+  neuro: { name: 'Neuroevolution', tag: '(neuroevolution)', help: 'No gradients. A population of networks plays, the best survive, and they are copied with small mutations.' },
 }
 // what tends to work for each game and algorithm (the forms stay editable)
 const PRESETS: Record<string, Record<string, Record<string, unknown>>> = {
@@ -39,7 +39,7 @@ const COLORS: Record<string, string> = { episode_return: 'c3', best: 'c3', mean:
 function seriesFor(keys: string[]): Series[] {
   const show = ['episode_return', 'best', 'mean', 'worst', 'epsilon', 'entropy']
   return keys.filter((k) => show.includes(k)).map((k) => ({
-    key: k, label: { episode_return: 'recompensa por partida', best: 'mejor', mean: 'promedio', worst: 'peor', epsilon: 'ε (exploración)', entropy: 'entropía' }[k] ?? k,
+    key: k, label: { episode_return: 'reward per game', best: 'best', mean: 'mean', worst: 'worst', epsilon: 'ε (exploration)', entropy: 'entropy' }[k] ?? k,
     color: COLORS[k] ?? col('c6'), scale: k === 'epsilon' || k === 'entropy' ? 'y2' : undefined,
   }))
 }
@@ -90,27 +90,27 @@ export function RLDemo({ user }: { user: User }) {
     <main>
       <aside className="nets-aside">
         <section className="card">
-          <h2>Juego</h2>
+          <h2>Game</h2>
           <div className="seg">
             {ENVS.map((e) => <button key={e.key} className={cfg.env === e.key ? 'on' : ''} onClick={() => pick(e.key, algo)}>{e.name}</button>)}
           </div>
           <p className="muted small">{ENVS.find((e) => e.key === cfg.env)?.help}</p>
-          <h2>Algoritmo</h2>
+          <h2>Algorithm</h2>
           <div className="seg">
             {Object.entries(ALGOS).map(([k, a]) => <button key={k} className={algo === k ? 'on' : ''} onClick={() => pick(String(cfg.env), k)}>{a.name}</button>)}
           </div>
           <p className="muted small">{ALGOS[algo].help}</p>
-          <label>Capas ocultas de la red (neuronas por capa)
+          <label>Hidden layers (neurons per layer)
             <input value={hiddenText} onChange={(e) => setHiddenText(e.target.value)} placeholder="64, 64" />
           </label>
           {props && <SchemaForm props={props} values={cfg} onChange={setCfg} />}
-          <p className="muted small">Corre en el procesador con 2 hilos: no usa la GPU.</p>
+          <p className="muted small">Runs on the CPU with 2 threads. It does not use the GPU.</p>
           {R.error && <p className="error">{R.error}</p>}
-          <button onClick={start} disabled={R.blocked} title={R.blocked ? R.avail?.message ?? '' : ''}>▶ Entrenar agente</button>
+          <button onClick={start} disabled={R.blocked} title={R.blocked ? R.avail?.message ?? '' : ''}>Train agent</button>
         </section>
         <section className="card runs">
-          <h2>Agentes</h2>
-          {R.runs.length === 0 && <p className="muted small">Aún no hay agentes.</p>}
+          <h2>Agents</h2>
+          {R.runs.length === 0 && <p className="muted small">No agents yet.</p>}
           <ul>
             {R.runs.map((r) => (
               <li key={r.id} className={r.id === R.selected ? 'active' : ''} onClick={() => R.select(r.id)}>
@@ -125,8 +125,8 @@ export function RLDemo({ user }: { user: User }) {
         </section>
       </aside>
       <section className="live">
-        {R.blocked && <div className="banner warn inline">⚠ {R.avail?.message ?? 'El laboratorio no está disponible en este momento'}</div>}
-        {!run && <div className="empty muted">Elige un juego y un algoritmo y entrena un agente: lo verás jugar mientras aprende.</div>}
+        {R.blocked && <div className="banner warn inline">⚠ {R.avail?.message ?? 'The lab is not available right now'}</div>}
+        {!run && <div className="empty muted">Pick a game and an algorithm, then train an agent. You can watch it play while it learns.</div>}
         {run && (
           <>
             <div className="card toolbar">
@@ -135,22 +135,22 @@ export function RLDemo({ user }: { user: User }) {
               <div className="spacer" />
               {ACTIVE.has(run.status) && <>
                 {run.status === 'paused'
-                  ? <button className="small" onClick={() => api.control(run.id, 'resume')}>▶ Reanudar</button>
-                  : <button className="small" onClick={() => api.control(run.id, 'pause')}>⏸ Pausar</button>}
-                <button className="small danger" onClick={() => api.control(run.id, 'stop')}>■ Detener</button>
+                  ? <button className="small" onClick={() => api.control(run.id, 'resume')}>Resume</button>
+                  : <button className="small" onClick={() => api.control(run.id, 'pause')}>Pause</button>}
+                <button className="small danger" onClick={() => api.control(run.id, 'stop')}>Stop</button>
               </>}
               <RunActions run={run} onDeleted={() => { R.select(null); R.refreshRuns() }} />
             </div>
-            {run.status === 'failed' && <div className="card error">{String(run.summary?.error ?? R.error ?? 'falló')}</div>}
-            {R.series.length > 0 && <div className="card"><LiveChart title={run.config.algo === 'neuro' ? 'Puntaje por generación' : 'Recompensa por partida (promedio de las últimas)'}
+            {run.status === 'failed' && <div className="card error">{String(run.summary?.error ?? R.error ?? 'failed')}</div>}
+            {R.series.length > 0 && <div className="card"><LiveChart title={run.config.algo === 'neuro' ? 'Score per generation' : 'Reward per game (moving average)'}
               series={R.series} data={R.cols.current} version={R.version} /></div>}
-            {ep ? <Replay ep={ep} live={ACTIVE.has(run.status)} /> : <div className="card muted small">Esperando la primera partida…</div>}
-            {pop && <div className="card"><h3>Población <span className="muted small">— generación {pop.generation}: puntaje de cada individuo, de mejor a peor; en verde la élite que pasa intacta</span></h3>
+            {ep ? <Replay ep={ep} live={ACTIVE.has(run.status)} /> : <div className="card muted small">Waiting for the first game…</div>}
+            {pop && <div className="card"><h3>Population <span className="muted small">Generation {pop.generation}: each individual's score, best first. Green marks the elites that carry over unchanged.</span></h3>
               <PopulationView pop={pop} /></div>}
             {R.report && (
-              <div className="card"><h3>Evaluación</h3>
-                <p className="small">10 partidas nuevas con la política final, sin explorar: <b>{R.report.eval_mean}</b> ± {R.report.eval_std} puntos
-                  ({R.report.eval_returns.map((x: number) => x.toFixed(0)).join(', ')}) · {R.report.seconds} s de entrenamiento.</p>
+              <div className="card"><h3>Evaluation</h3>
+                <p className="small">10 new games with the final policy and no exploration: <b>{R.report.eval_mean}</b> ± {R.report.eval_std} points
+                  ({R.report.eval_returns.map((x: number) => x.toFixed(0)).join(', ')}) · {R.report.seconds} s of training.</p>
               </div>
             )}
           </>
@@ -177,10 +177,10 @@ function Replay({ ep, live }: { ep: Episode; live: boolean }) {
   }, [playing, speed, ep, live])
   const f = ep.frames[Math.min(i, ep.frames.length - 1)]
   const score = ep.frames.slice(0, i + 1).reduce((s, x) => s + x.r, 0)
-  const outLabel = { q: 'Valor Q de cada acción (lo que espera ganar)', prob: 'Probabilidad de cada acción', logits: 'Salida de la red por acción' }[ep.out_kind]
+  const outLabel = { q: 'Q value of each action (the reward it expects)', prob: 'Probability of each action', logits: 'Network output per action' }[ep.out_kind]
   return (
     <div className="card">
-      <h3>La partida de ahora <span className="muted small">— política actual sin explorar · paso de entrenamiento {ep.step.toLocaleString()} · {ep.length} cuadros · {ep.total.toFixed(1)} puntos{ep.truncated ? ' (cortada)' : ''}</span></h3>
+      <h3>Latest game <span className="muted small">Current policy, no exploration · training step {ep.step.toLocaleString()} · {ep.length} frames · {ep.total.toFixed(1)} points{ep.truncated ? ' (cut short)' : ''}</span></h3>
       <div className="row">
         <div>
           <GameCanvas env={ep.env} meta={ep.meta} s={f.s} />
@@ -194,7 +194,7 @@ function Replay({ ep, live }: { ep: Episode; live: boolean }) {
           </div>
         </div>
         <div className="grow rl-brain">
-          <h4>Lo que percibe</h4>
+          <h4>What it senses</h4>
           <div className="obs">
             {ep.features.map((name, k) => (
               <div key={k}><span className="muted small">{name}</span><Bar v={f.obs[k] ?? 0} max={1} /></div>
@@ -202,11 +202,11 @@ function Replay({ ep, live }: { ep: Episode; live: boolean }) {
           </div>
           {f.acts.map((layer, li) => (
             <div key={li}>
-              <h4>Capa oculta {li + 1} <span className="muted small">({layer.length} neuronas{layer.length >= 32 ? ', primeras 32' : ''})</span></h4>
+              <h4>Hidden layer {li + 1} <span className="muted small">({layer.length} neurons{layer.length >= 32 ? ', first 32 shown' : ''})</span></h4>
               <Neurons values={layer} />
             </div>
           ))}
-          <h4>{outLabel}{f.v !== undefined && <span className="muted small"> · {ep.out_kind === 'q' ? 'valor de este estado (el mayor Q)' : 'el crítico estima que este estado vale'}: {f.v.toFixed(2)}</span>}</h4>
+          <h4>{outLabel}{f.v !== undefined && <span className="muted small"> · {ep.out_kind === 'q' ? 'value of this state (the highest Q)' : 'the critic values this state at'}: {f.v.toFixed(2)}</span>}</h4>
           <div className="actions">
             {ep.actions.map((name, k) => (
               <div key={k} className={k === f.a ? 'on' : ''}>
@@ -276,7 +276,7 @@ function GameCanvas({ env, meta, s }: { env: string; meta: any; s: any }) {
         if (k > 0) { ctx.beginPath(); ctx.arc(ox + x * c + c / 2, oy + y * c + c / 2, c / 2.8, 0, Math.PI * 2); ctx.fill() } else ctx.fillRect(ox + x * c + c * 0.2, oy + y * c + c * 0.2, c * 0.6, c * 0.6)
       }
       ctx.fillStyle = col('c4'); ctx.fillRect(ox + s.x * c + 2, oy + (meta.h - 1) * c + c * 0.35, c - 4, c * 0.5)
-      ctx.fillStyle = col('text'); ctx.font = '13px ui-monospace, monospace'; ctx.fillText(`puntos: ${s.score}`, 8, 16)
+      ctx.fillStyle = col('text'); ctx.font = '13px ui-monospace, monospace'; ctx.fillText(`points: ${s.score}`, 8, 16)
     }
   }, [T, env, meta, s])
   return <canvas ref={ref} width={W} height={H} className="game" />
