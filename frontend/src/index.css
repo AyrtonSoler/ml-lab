@@ -224,6 +224,42 @@ button.link.inline { color: var(--accent); }
 .blocks a:hover { text-decoration: underline; }
 .crumbs { font-size: 13px; color: var(--muted); margin: 0 0 12px; }
 .crumbs a { text-decoration: none; }
+
+/* a topic page: a readable column, figures a little wider */
+.topic { max-width: 720px; }
+.topic h1 { font-size: 32px; letter-spacing: -0.01em; margin-bottom: 20px; }
+.topic h2 { font-size: 20px; margin: 44px 0 12px; }
+.topic p, .topic li { font-size: 16px; line-height: 1.7; }
+.topic p { margin: 0 0 14px; }
+.topic .lead { font-size: 18px; line-height: 1.6; color: var(--text); margin-bottom: 8px; }
+.topic ul { padding-left: 22px; margin: 0 0 14px; }
+.topic li { margin-bottom: 4px; }
+.topic code { font-size: 0.9em; padding: 1px 5px; border-radius: 4px; background: var(--hover); }
+.topic math[display="block"] { display: block math; margin: 22px 0; font-size: 1.35em; overflow-x: auto; overflow-y: hidden; padding: 4px 0; }
+.topic-foot { margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 20px; align-items: flex-start; }
+.topic-foot nav { display: flex; justify-content: space-between; width: 100%; font-size: 14px; }
+.topic-foot nav a { text-decoration: none; }
+.topic-foot nav .next { margin-left: auto; }
+
+/* Learn figures */
+.lfig { margin: 28px 0 32px; padding: 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); }
+.lfig.wide { margin-left: -60px; margin-right: -60px; }
+@media (max-width: 860px) { .lfig.wide { margin-left: 0; margin-right: 0; } }
+.lfig figcaption { margin-top: 12px; font-size: 13.5px; line-height: 1.5; color: var(--muted); }
+.lfig .plot { display: block; width: 100%; height: auto; touch-action: none; cursor: crosshair; }
+.lfig-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 640px) { .lfig-row { grid-template-columns: 1fr; } }
+.lfig-controls { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin: 4px 0 10px; }
+.lfig-controls + .plot, .lfig-controls + .lfig-row { margin-top: 4px; }
+.lfig-controls button { font-size: 13px; }
+.lfig-slider { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); }
+.lfig-slider input { width: 160px; }
+.lfig-slider output { min-width: 42px; font-variant-numeric: tabular-nums; color: var(--text); }
+.stat-line { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; background: transparent; color: var(--muted); padding: 5px 12px; font-size: 13px; }
+.seg button + button { border-left: 1px solid var(--border); }
+.seg button.on { background: var(--hover); color: var(--text); font-weight: 600; }
 .badge { background: var(--hover); border: 1px solid var(--border); border-radius: 999px; padding: 3px 10px; font-size: 12px; color: var(--ok); }
 
 .banner { padding: 10px 20px; font-size: 13px; cursor: default; }

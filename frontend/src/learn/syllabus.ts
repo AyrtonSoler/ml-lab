@@ -1,5 +1,5 @@
-/** The Learn section's outline. A topic with `ready: false` is listed but not written yet. */
-export interface Topic { slug: string; title: string; ready?: boolean; lab?: string }
+/** The Learn section's outline. Topics without a page in learn/topics are listed but not linked yet. */
+export interface Topic { slug: string; title: string; lab?: string }
 export interface Block { title: string; topics: Topic[] }
 
 export const SYLLABUS: Block[] = [
@@ -73,6 +73,8 @@ export const SYLLABUS: Block[] = [
     { slug: 'export', title: 'Using a trained model elsewhere' },
   ] },
 ]
+
+export const ALL_TOPICS = SYLLABUS.flatMap((b) => b.topics)
 
 export const findTopic = (slug: string) => {
   for (const [bi, b] of SYLLABUS.entries()) {
