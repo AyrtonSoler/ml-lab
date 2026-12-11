@@ -21,6 +21,7 @@ class GpuLease:
         self.folder = folder
         self.runs: set[str] = set()
         self._last_write = 0.0
+        self._written = False  # only remove a lease this server wrote (another instance may hold its own)
 
     @property
     def enabled(self) -> bool:
@@ -45,13 +46,15 @@ class GpuLease:
         if self.runs:
             if time.time() - self._last_write >= HEARTBEAT_SECONDS:
                 self._write()
-        elif self.path and self.path.exists():
+        elif self._written and self.path:
             self.path.unlink(missing_ok=True)
+            self._written = False
 
     def release_all(self) -> None:
         self.runs.clear()
-        if self.path:
+        if self._written and self.path:
             self.path.unlink(missing_ok=True)
+            self._written = False
 
     def _write(self) -> None:
         assert self.path is not None  # noqa: S101
@@ -60,3 +63,4 @@ class GpuLease:
                        encoding="utf-8")
         os.replace(tmp, self.path)
         self._last_write = time.time()
+        self._written = True

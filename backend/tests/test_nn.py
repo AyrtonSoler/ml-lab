@@ -184,6 +184,10 @@ def test_gpu_lease_heartbeat_and_release(tmp_path):
     lease.heartbeat(set())  # run finished
     assert not f.exists()
     assert not GpuLease(None).acquire("x") and not GpuLease(tmp_path / "missing").acquire("x")
+    other = tmp_path / LEASE_FILE
+    other.write_text("{}")  # held by another server instance
+    GpuLease(tmp_path).heartbeat(set())
+    assert other.exists()
 
 
 # ------------------------------------------------------------------------------------------------ API
