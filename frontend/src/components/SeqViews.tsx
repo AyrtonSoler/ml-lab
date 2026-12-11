@@ -31,7 +31,7 @@ function diverging(v: number): [number, number, number] {
 }
 
 /** Width of an element, kept up to date as the layout changes. */
-function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, number] {
+export function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, number] {
   const ref = useRef<T>(null)
   const [w, setW] = useState(0)
   useEffect(() => {

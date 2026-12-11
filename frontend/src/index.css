@@ -583,9 +583,9 @@ canvas.draw { width: 280px; height: 280px; border-radius: 8px; border: 1px solid
 .layer-row > .muted { width: 130px; flex: none; }
 .strip { display: flex; align-items: flex-end; gap: 1px; height: 40px; flex: 1; max-width: 640px; }
 .strip span { flex: 1; min-width: 2px; }
-.latent { display: flex; gap: 14px; align-items: flex-start; }
-.latent canvas { border-radius: 8px; width: 360px; height: 360px; }
-.latent .placeholder { width: 140px; height: 140px; border: 1px dashed var(--border); border-radius: 8px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 8px; }
+.latent { display: flex; flex-direction: column; gap: 10px; }
+.latent canvas { border-radius: 8px; display: block; }
+.latent .placeholder { width: 96px; height: 96px; flex: none; border: 1px dashed var(--border); border-radius: 8px; }
 .manifold { display: grid; gap: 1px; }
 .recon { display: flex; gap: 6px; flex-wrap: wrap; }
 .recon > div { display: flex; flex-direction: column; gap: 2px; }
@@ -926,3 +926,12 @@ svg.gates { display: block; background: none; margin-top: 8px; }
 .layer-row .layer-name { width: 150px; flex: none; font-size: 14px; display: flex; flex-direction: column; }
 .layer-row .layer-name .muted { font-size: 13px; }
 .strip { height: 56px; }
+
+/* Latent space: map and decoded grid side by side at the same size */
+.latent-pair { display: flex; flex-wrap: wrap; gap: 36px; justify-content: center; }
+.latent-pair > figure { margin: 0; flex: 1 1 300px; max-width: 460px; }
+.latent-pair h4 { font-size: 14px; margin: 0 0 4px; }
+.latent-pair .card-sub { min-height: 40px; }
+.latent-preview { display: flex; gap: 14px; align-items: center; }
+.latent-preview p { margin: 0; max-width: 300px; }
+.recon { gap: 10px; }
