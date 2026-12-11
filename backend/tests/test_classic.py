@@ -115,6 +115,45 @@ def test_classifiers_on_iris(folders, algo):
     if algo not in ("naive_bayes", "svm"):
         assert tel.messages("boundary"), "the final frame is always sent"
     assert report["view"] == "pca"
+    model = tel.messages("model")
+    if algo in MODEL_KIND:
+        assert model and model[-1]["data"]["kind"] == MODEL_KIND[algo], model
+    else:
+        assert not model
+
+
+MODEL_KIND = {"logistic": "logistic", "random_forest": "trees", "gradient_boosting": "trees", "xgboost": "trees",
+              "lightgbm": "trees", "svm": "svm", "naive_bayes": "naive_bayes"}
+
+
+@pytest.mark.parametrize("algo", ["random_forest", "gradient_boosting", "xgboost", "lightgbm"])
+def test_ensemble_trees_are_drawable(folders, algo):
+    _, _, tel = _run(folders, "iris", algo, SUPERVISED_FAST[algo])
+    m = tel.messages("model")[-1]["data"]
+    assert 1 <= len(m["trees"]) <= 4 and len(m["labels"]) == len(m["trees"])
+    for t in m["trees"]:
+        by = {n["id"]: n for n in t["nodes"]}
+        assert 0 in by and not by[0]["leaf"]
+        for n in t["nodes"]:
+            if not n["leaf"]:
+                assert n["left"] in by and n["right"] in by
+                assert 0 <= n["threshold"] <= 8, n  # centimeters, not standardized units
+
+
+def test_linear_model_gives_the_line_in_original_units(folders):
+    _, _, tel = _run(folders, "curve", "linear", {"solver": "exact"})
+    m = tel.messages("model")[-1]["data"]
+    assert m["kind"] == "linear" and m["target"] == "y"
+    # y ~ sin(2x) on [-2, 2]: the best straight line has a small positive slope in x's own units.
+    (term,) = m["original"]["terms"]
+    assert term["name"] == "x" and -1 < term["weight"] < 1
+
+
+def test_kmeans_describes_centroids(folders):
+    _, _, tel = _run(folders, "iris", "kmeans", {"k": 3})
+    m = tel.messages("model")[-1]["data"]
+    assert m["kind"] == "kmeans" and len(m["original"]) == 3 and sum(m["sizes"]) > 0
+    assert all(0 <= v <= 8 for row in m["original"] for v in row)
 
 
 @pytest.mark.parametrize("algo,params", [("linear", {"epochs": 200}), ("linear", {"solver": "exact"}),

@@ -15,11 +15,12 @@ from ..classic import evaluate
 from ..classic.algorithms import ALGORITHMS
 from ..classic.ctx import Ctx
 from ..classic.data import View, load, points_payload
+from ..classic.describe import describe
 from ..datasets.prepare import Recipe
 from ..telemetry import Telemetry
 
 INPUT = "dataset"  # the server passes the dataset folder (read-only) instead of a 2D export
-SAVED_CHANNELS = ("points", "boundary", "clusters", "tree", "overlay", "embedding")
+SAVED_CHANNELS = ("points", "boundary", "clusters", "tree", "overlay", "embedding", "model")
 
 
 class Config(BaseModel):
@@ -38,7 +39,7 @@ class Config(BaseModel):
     def _check(self):
         algo = ALGORITHMS.get(self.algo)
         if algo is None:
-            raise ValueError(f"algoritmo desconocido: {self.algo}")
+            raise ValueError(f"unknown algorithm: {self.algo}")
         self.params = algo.params.model_validate(self.params).model_dump()
         return self
 
@@ -94,6 +95,9 @@ def run(cfg: Config, device: str, tel: Telemetry, run_dir: Path, inputs: dict | 
     tel.log(f"{algo.name}: {len(data.X['train'])} training rows, {data.X['train'].shape[1]} features")
 
     res = algo.run(ctx)
+    desc = describe(cfg.algo, res, data, params)
+    if desc:
+        tel.send("model", desc)
     tel.flush()
 
     # ---------------------------------------------------------------- evaluation

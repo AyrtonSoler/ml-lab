@@ -30,6 +30,7 @@ class Data:
     y: dict[str, np.ndarray] = field(default_factory=dict)
     image_shape: list[int] | None = None
     unscale: dict[str, tuple[float, float]] = field(default_factory=dict)  # see Prepared.unscale
+    target: str | None = None  # name of the column being predicted
 
     @property
     def has_labels(self) -> bool:
@@ -43,7 +44,7 @@ def load(inputs: dict, recipe: Recipe, max_rows: int, seed: int) -> Data:
         if len(df) > max_rows:
             df = df.sample(max_rows, random_state=seed).reset_index(drop=True)
         p = prepare_tabular(df, recipe)
-        return Data(p.task, p.classes, p.feature_names, p.X, p.y, unscale=p.unscale)
+        return Data(p.task, p.classes, p.feature_names, p.X, p.y, unscale=p.unscale, target=recipe.target)
 
     # Images: flattened pixels in [0, 1]; subsampled (stratified) to max_rows.
     meta = inputs.get("meta", {})

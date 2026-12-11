@@ -88,6 +88,24 @@ export function axes(ctx: CanvasRenderingContext2D, t: Theme, box: { x0: number;
   return { sx, sy }
 }
 
+/** Only a horizontal axis, for plots whose height has no unit worth reading (densities, counts at a glance). */
+export function xAxis(ctx: CanvasRenderingContext2D, t: Theme, box: { x0: number; x1: number; y0: number; y1: number },
+  xr: [number, number], label: string) {
+  const sx = scale(xr[0], xr[1], box.x0, box.x1)
+  ctx.save()
+  ctx.font = '11px system-ui, sans-serif'; ctx.fillStyle = t.muted; ctx.strokeStyle = t.grid; ctx.lineWidth = 1
+  ctx.textAlign = 'center'
+  for (const v of ticks(xr[0], xr[1])) {
+    ctx.beginPath(); ctx.moveTo(sx(v), box.y0); ctx.lineTo(sx(v), box.y1); ctx.stroke()
+    ctx.fillText(fmtTick(v), sx(v), box.y1 + 14)
+  }
+  ctx.strokeStyle = t.axis; ctx.beginPath(); ctx.moveTo(box.x0, box.y1); ctx.lineTo(box.x1, box.y1); ctx.stroke()
+  ctx.font = '12px system-ui, sans-serif'; ctx.fillStyle = t.text
+  ctx.fillText(label, (box.x0 + box.x1) / 2, box.y1 + 30)
+  ctx.restore()
+  return sx
+}
+
 function ticks(a: number, b: number): number[] {
   const span = b - a, raw = span / 5, mag = 10 ** Math.floor(Math.log10(raw))
   const step = [1, 2, 5, 10].map((m) => m * mag).find((s) => span / s <= 6) ?? mag * 10

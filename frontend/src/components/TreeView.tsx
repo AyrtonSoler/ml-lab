@@ -2,7 +2,9 @@ import { classColor, rgb } from './palette'
 import { col } from '../theme'
 
 export interface TreeNode {
-  id: number; depth: number; leaf: boolean; samples: number; impurity: number
+  id: number; depth: number; leaf: boolean; samples: number | null; impurity: number
+  note?: string | null // replaces the impurity line (boosting trees: what a leaf adds)
+  op?: string // split operator: ≤ (default) or < (XGBoost)
   prediction: string | number; dist: number[] | null
   feature: string | null; threshold: number | null; left: number | null; right: number | null
 }
@@ -67,11 +69,11 @@ export function TreeView({ tree, classes }: { tree: TreeMsg | null; classes: str
             <g key={n.id}>
               <rect x={x} y={y} width={W} height={H} rx={7} fill={fill} stroke={stroke} />
               <text x={cx(n)} y={y + 19} textAnchor="middle" className="tree-title">
-                {n.leaf ? `→ ${short(n.prediction)}` : `${short(n.feature ?? '')} ≤ ${n.threshold}`}
+                {n.leaf ? `→ ${short(n.prediction)}` : `${short(n.feature ?? '')} ${n.op ?? '≤'} ${n.threshold}`}
               </text>
-              <text x={cx(n)} y={y + 36} textAnchor="middle" className="tree-sub">{n.samples} rows</text>
+              <text x={cx(n)} y={y + 36} textAnchor="middle" className="tree-sub">{n.samples !== null ? `${n.samples} rows` : ''}</text>
               <text x={cx(n)} y={y + 51} textAnchor="middle" className="tree-sub">
-                {n.dist ? `impurity ${n.impurity}` : `MSE ${n.impurity}`}
+                {n.note != null ? n.note : n.dist ? `impurity ${n.impurity}` : `MSE ${n.impurity}`}
               </text>
             </g>
           )

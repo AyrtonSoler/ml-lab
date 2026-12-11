@@ -37,6 +37,7 @@ class Result:
     embedding: dict | None = None  # dimensionality reduction
     importance_names: list[str] | None = None
     extra: dict = field(default_factory=dict)
+    raw: Any = None  # what describe.py draws in "The model" when `model` is a wrapper (boosters, centroids)
 
 
 @dataclass(frozen=True)
@@ -503,7 +504,8 @@ def run_xgboost(ctx: Ctx) -> Result:
     gain = booster.get_score(importance_type="gain")
     imp = np.array([gain.get(f"f{i}", 0.0) for i in range(ctx.Xtr.shape[1])])
     model = _ProbaModel(predict, proba, imp / (imp.sum() or 1))
-    return Result(model, predict, proba if ctx.classification else None, extra={"device": params["device"]})
+    extra = {"device": params["device"]}
+    return Result(model, predict, proba if ctx.classification else None, extra=extra, raw=booster)
 
 
 class LgbmP(P):
@@ -579,7 +581,7 @@ def run_lightgbm(ctx: Ctx) -> Result:
     ctx.frame(p.n_estimators, predict, proba if ctx.classification else None, force=True, label="final")
     imp = booster.feature_importance(importance_type="gain").astype(float)
     model = _ProbaModel(predict, proba, imp / (imp.sum() or 1))
-    return Result(model, predict, proba if ctx.classification else None)
+    return Result(model, predict, proba if ctx.classification else None, raw=booster)
 
 
 # ============================================================================ SVM, Naive Bayes
@@ -685,7 +687,9 @@ def run_kmeans(ctx: Ctx) -> Result:
     def predict(A):
         return assign(A.astype(np.float64))[0]
 
-    return Result(None, predict, labels=labels, extra={"iterations": it, "inertia": round(float(dist.sum()), 4)})
+    return Result(
+        None, predict, labels=labels, extra={"iterations": it, "inertia": round(float(dist.sum()), 4)}, raw=C
+    )
 
 
 class DbscanP(P):

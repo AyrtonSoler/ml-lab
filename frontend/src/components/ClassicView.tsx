@@ -239,7 +239,7 @@ function notes(p: PointsMsg | null, b: BoundaryMsg | null, c: ClustersMsg | null
   if (b?.cls) out.push('The background is the class the model predicts there. Stronger color means more confident.')
   if (b?.value) out.push('The background is the value the model predicts there.')
   if (c?.centers) out.push('Crosses mark the centers of the clusters.')
-  if (o) out.push(`Rings mark the ${o.label} (${o.points.length}).`)
+  if (o) out.push(`The larger rings mark the ${o.label} (${o.points.length}).`)
   return out
 }
 

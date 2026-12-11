@@ -9,9 +9,10 @@ import { EvalReport } from '../components/EvalReport'
 import { ChartPair, type Series } from '../components/LiveChart'
 import { RunActions } from '../components/RunActions'
 import { SchemaForm, hasLevel, schemaDefaults } from '../components/SchemaForm'
+import { ModelView, type ModelMsg } from '../components/ModelView'
 import { TreeView, type TreeMsg } from '../components/TreeView'
 
-const CHANNELS = ['points', 'boundary', 'clusters', 'tree', 'overlay', 'embedding']
+const CHANNELS = ['points', 'boundary', 'clusters', 'tree', 'overlay', 'embedding', 'model']
 const ACTIVE = new Set(['queued', 'running', 'paused'])
 const FAMILIES: Record<string, string> = {
   regression: 'Regression', classification: 'Classification', supervised: 'Classification and regression',
@@ -23,9 +24,9 @@ type Cols = { step: number[]; [k: string]: (number | null)[] }
 
 interface Visuals {
   points: PointsMsg | null; boundary: BoundaryMsg | null; clusters: ClustersMsg | null; tree: TreeMsg | null
-  overlay: OverlayMsg | null; embedding: EmbeddingMsg | null
+  overlay: OverlayMsg | null; embedding: EmbeddingMsg | null; model: ModelMsg | null
 }
-const NO_VISUALS: Visuals = { points: null, boundary: null, clusters: null, tree: null, overlay: null, embedding: null }
+const NO_VISUALS: Visuals = { points: null, boundary: null, clusters: null, tree: null, overlay: null, embedding: null, model: null }
 
 export function Classic({ user }: { user: User }) {
   const [algos, setAlgos] = useState<ClassicAlgo[]>([])
@@ -39,7 +40,7 @@ export function Classic({ user }: { user: User }) {
   const [delay, setDelay] = useState<number | null>(null)
   const [maxRows, setMaxRows] = useState(20000)
   const [side, setSide] = useState<'setup' | 'runs'>('setup')
-  const [runView, setRunView] = useState<'progress' | 'tree' | 'results' | null>(null)
+  const [runView, setRunView] = useState<'progress' | 'model' | 'results' | null>(null)
 
   const [runs, setRuns] = useState<Run[]>([])
   const [avail, setAvail] = useState<Availability | null>(null)
@@ -188,7 +189,7 @@ export function Classic({ user }: { user: User }) {
   const dsName = (id: unknown) => datasets.find((d) => d.id === id)?.name ?? String(id ?? '')
   const props = algo?.schema.properties ?? {}
   const canTrain = !blocked && !!dsId && !!algo && !needsTarget && !mismatch
-  const tabs: [typeof view, string][] = [['progress', 'Progress'], ...(vis.tree ? [['tree', 'The tree'] as [typeof view, string]] : []), ['results', 'Results']]
+  const tabs: [typeof view, string][] = [['progress', 'Progress'], ...(vis.tree || vis.model ? [['model', 'The model'] as [typeof view, string]] : []), ['results', 'Results']]
 
   return (
     <div className="lab">
@@ -332,7 +333,7 @@ export function Classic({ user }: { user: User }) {
                     : ACTIVE.has(run.status) && <div className="card muted small">Waiting for the first step…</div>}
                   {logs.length > 0 && ACTIVE.has(run.status) && <p className="muted small log-line">{logs[logs.length - 1]}</p>}
                   {(vis.points || vis.embedding || vis.clusters) && (
-                    <div className="card"><h3 className="card-title">{planeTitle(vis)}</h3><ClassicView {...vis} /></div>
+                    <div className="card"><h3 className="card-title">{planeTitle(vis)}</h3><ClassicView points={vis.points} boundary={vis.boundary} clusters={vis.clusters} overlay={vis.overlay} embedding={vis.embedding} /></div>
                   )}
                   {cols.current.step.length <= 1 && !vis.points && !vis.embedding && !vis.clusters && !ACTIVE.has(run.status) && (
                     <div className="card muted small">This run recorded nothing to watch. Its numbers are under Results.</div>
@@ -340,7 +341,14 @@ export function Classic({ user }: { user: User }) {
                 </>
               )}
 
-              {view === 'tree' && vis.tree && (
+              {view === 'model' && vis.model && (
+                <div className="card"><ModelView m={vis.model} classes={vis.points?.classes ?? null} /></div>
+              )}
+              {view === 'model' && vis.model?.kind === 'svm' && vis.points && (
+                <div className="card"><h3 className="card-title">Support vectors on the plane</h3>
+                  <ClassicView points={vis.points} boundary={vis.boundary} clusters={null} overlay={vis.overlay} embedding={null} /></div>
+              )}
+              {view === 'model' && vis.tree && (
                 <div className="card">
                   <h3 className="card-title">The tree</h3>
                   <p className="card-sub">Each box is a question about one column. Rows go left when the answer is yes. The

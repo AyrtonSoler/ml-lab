@@ -1022,6 +1022,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 await websocket.close()
 
     # ------------------------------------------------------------------ static frontend
+    IMMUTABLE, REVALIDATE = "public, max-age=31536000, immutable", "no-cache"
     static = settings.static_dir or (Path(__file__).resolve().parents[2] / "frontend" / "dist")
     if static.is_dir():
         root = static.resolve()
@@ -1032,8 +1033,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 raise HTTPException(404)
             target = (root / path).resolve()
             if path and target.is_file() and target.is_relative_to(root):
-                return FileResponse(target)
-            return FileResponse(root / "index.html")
+                # Vite puts a content hash in every file under assets/, so those never change under the same name.
+                immutable = path.startswith("assets/")
+                return FileResponse(target, headers={"Cache-Control": IMMUTABLE if immutable else REVALIDATE})
+            # The page itself must be checked on every load, or a browser keeps running last week's bundle.
+            return FileResponse(root / "index.html", headers={"Cache-Control": REVALIDATE})
 
     return app
 
