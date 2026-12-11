@@ -35,6 +35,8 @@ def main(argv: list[str] | None = None) -> None:
     sp.add_argument("--port", type=int)
     sp.add_argument("--reload", action="store_true", help="development auto-reload")
 
+    sub.add_parser("doctor", help="check that every native dependency loads on this machine")
+
     for name, help_ in (("create-admin", "create an admin account"), ("add-user", "create a guest account"),
                         ("set-password", "change a password (logs out that user)")):
         a = sub.add_parser(name, help=help_)
@@ -52,6 +54,11 @@ def main(argv: list[str] | None = None) -> None:
         uvicorn.run("mllab.server:create_app", factory=True, host=host, port=args.port or s.port,
                     reload=args.reload, proxy_headers=False, server_header=False, ws_max_size=1 << 20)
         return
+
+    if args.cmd == "doctor":
+        from .doctor import run
+
+        raise SystemExit(run())
 
     acc = _accounts()
     try:

@@ -66,6 +66,9 @@ try {
     if ($LASTEXITCODE) { throw 'uv sync failed' }
     Write-Host '== GPU check'
     uv run --no-dev python -c "import torch; ok=torch.cuda.is_available(); print('torch', torch.__version__, 'cuda', ok, torch.cuda.get_device_name(0) if ok else '-'); x=torch.randn(256,256,device='cuda') if ok else None; print('matmul ok' if ok and (x@x).sum().isfinite() else 'no cuda')"
+    Write-Host '== native modules (Smart App Control can block new unsigned binaries)'
+    uv run --no-dev mllab doctor
+    if ($LASTEXITCODE) { Write-Warning 'Some native modules are blocked: see the list above. The server still starts, but jobs that need them will fail.' }
 } finally { Pop-Location }
 
 if (Test-Path (Join-Path $Front 'dist\index.html')) {
