@@ -200,6 +200,11 @@ export const api = {
     request<{ total: number; offset: number; text: string }>('GET', `/api/datasets/${id}/text?offset=${offset}&limit=${limit}`),
   seqSchema: () => request<{ model: { properties: Record<string, JsonSchemaProp> }; train: { properties: Record<string, JsonSchemaProp> } }>('GET', '/api/seq/schema'),
   seqInfer: (cfg: Record<string, unknown>) => request<SeqInfer>('POST', '/api/seq/infer', cfg),
+  explain: (run: string, pixels: string, target: number | null) =>
+    request<any>('POST', `/api/runs/${run}/explain`, { pixels, ...(target !== null ? { target } : {}) }),
+  decode: (run: string, points: number[][]) =>
+    request<{ shape: number[]; images: string[] }>('POST', `/api/runs/${run}/decode`, { points }),
+  catalog: () => request<Record<string, { schema: { properties: Record<string, JsonSchemaProp> }; gpu: boolean }>>('GET', '/api/jobs/catalog'),
   generate: (run: string, body: { prompt: string; length: number; temperature: number; top_k: number }) =>
     request<Generation>('POST', `/api/runs/${run}/generate`, body),
   upload(file: File, onProgress: (frac: number) => void, asText = false): Promise<DatasetRow> {
@@ -220,7 +225,7 @@ export const api = {
     })
   },
   classicAlgorithms: () => request<ClassicAlgo[]>('GET', '/api/classic/algorithms'),
-  report: (run: string) => request<{ eval: Record<string, any> | null; visuals: Record<string, any> | null }>(
+  report: (run: string) => request<{ eval: Record<string, any> | null; visuals: Record<string, any> | null; model?: Record<string, any> | null }>(
     'GET', `/api/runs/${run}/report`),
   nnSchema: () => request<{ train: { properties: Record<string, JsonSchemaProp> } }>('GET', '/api/nn/schema'),
   nnInfer: (body: { graph: NetGraph; dataset: string; recipe?: Record<string, unknown>; batch_size?: number; optimizer?: string }) =>
