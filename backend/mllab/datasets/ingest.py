@@ -39,7 +39,7 @@ class Limits:
 
 @dataclass
 class Ingested:
-    kind: str  # tabular | image
+    kind: str  # tabular | image | text
     rows: int
     cols: int
     meta: dict = field(default_factory=dict)
@@ -51,8 +51,41 @@ def safe_name(name: str, fallback: str = "dataset") -> str:
     return stem or fallback
 
 
-def ingest_file(src: Path, original_name: str, out_dir: Path, limits: Limits) -> Ingested:
+TEXT_MAX_CHARS = 20_000_000
+TEXT_MAX_VOCAB = 1000
+
+
+def save_text(text: str, out_dir: Path) -> Ingested:
+    """Plain text for character-level language models: one file, newlines normalized."""
+    text = text.replace("\r\n", "\n").replace("\r", "\n").replace("\x00", "")
+    if len(text) < 1000:
+        raise IngestError("el texto es demasiado corto (mínimo 1 000 caracteres)")
+    if len(text) > TEXT_MAX_CHARS:
+        raise IngestError(f"el texto es demasiado largo (máximo {TEXT_MAX_CHARS:,} caracteres)")
+    vocab = sorted(set(text))
+    if len(vocab) > TEXT_MAX_VOCAB:
+        raise IngestError(f"demasiados caracteres distintos ({len(vocab)} > {TEXT_MAX_VOCAB})")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "text.txt").write_text(text, encoding="utf-8", newline="\n")
+    return Ingested("text", text.count("\n") + 1, len(vocab), {"chars": len(text), "vocab": len(vocab)})
+
+
+def ingest_text(src: Path, out_dir: Path) -> Ingested:
+    if src.stat().st_size > TEXT_MAX_CHARS * 4:
+        raise IngestError("el archivo de texto es demasiado grande")
+    try:
+        text = src.read_bytes().decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise IngestError("el texto debe estar en UTF-8") from None
+    return save_text(text, out_dir)
+
+
+def ingest_file(src: Path, original_name: str, out_dir: Path, limits: Limits, as_text: bool = False) -> Ingested:
     ext = Path(original_name).suffix.lower()
+    if as_text:
+        if ext not in (".txt", ".md", ".csv", ".tsv", ".py", ".json"):
+            raise IngestError("como texto se aceptan .txt, .md, .py, .json, .csv o .tsv")
+        return ingest_text(src, out_dir)
     if ext not in ALLOWED_EXT:
         raise IngestError(
             f"formato no permitido ({ext or 'sin extensión'}); usa CSV, TSV, Parquet, NPZ o ZIP de imágenes")

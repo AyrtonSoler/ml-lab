@@ -65,6 +65,15 @@ class ControlIn(BaseModel):
     params: dict[str, float] = {}
 
 
+class GenerateIn(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    prompt: str = Field("", max_length=2000)
+    length: int = Field(200, ge=1, le=600)
+    temperature: float = Field(0.8, ge=0.05, le=3.0)
+    top_k: int = Field(0, ge=0, le=1000)
+
+
 class InferIn(BaseModel):
     model_config = {"extra": "forbid"}
 
@@ -280,8 +289,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     return {"xy": str(path), "classes": n_cls}
 
         lease = False
-        if body.kind in ("nn", "nn_search"):
-            extra = _nn_prepare(cfg, ds, u, device)
+        if body.kind in ("nn", "nn_search", "seq"):
+            extra = (_seq_prepare if body.kind == "seq" else _nn_prepare)(cfg, ds, u, device)
             lease = extra.pop("lease", False)
             base_inputs = build_inputs
 
@@ -347,21 +356,127 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 raise HTTPException(422, "la arquitectura o los datos no coinciden con los del run de origen")
             out["init_from"] = str(ckpt)
         if device == "cuda":
-            need = vram_mib(info, cfg.train.batch_size, cfg.train.optimizer, ds_bytes)
-            fv = _free_vram()
-            if fv:
-                free, total = fv
-                if need > total - 300:
-                    raise HTTPException(422, f"la red necesita ~{need} MiB de VRAM y la GPU tiene {total} MiB: "
-                                             "reduce el lote o el tamaño del modelo")
-                if cfg.gpu_priority or need > free - 256:
-                    if not u.is_admin:
-                        raise HTTPException(423, {"reason": "vram", "message": "No hay memoria de GPU libre "
-                                                  f"suficiente ahora (necesita ~{need} MiB, libres {free} MiB)"})
-                    if st.lease.enabled:
-                        out["lease"] = True
-                        out["wait_vram_mib"] = need
+            out.update(_lease_decision(vram_mib(info, cfg.train.batch_size, cfg.train.optimizer, ds_bytes),
+                                       cfg.gpu_priority, u))
         return out
+
+    def _lease_decision(need: int, priority: bool, u: User) -> dict:
+        """Does the job fit in free VRAM? If not (or if asked), the admin's job leases the GPU from Ollama."""
+        fv = _free_vram()
+        if not fv:
+            return {}
+        free, total = fv
+        if need > total - 300:
+            raise HTTPException(422, f"el modelo necesita ~{need} MiB de VRAM y la GPU tiene {total} MiB: "
+                                     "reduce el lote o el tamaño del modelo")
+        if priority or need > free - 256:
+            if not u.is_admin:
+                raise HTTPException(423, {"reason": "vram", "message": "No hay memoria de GPU libre "
+                                          f"suficiente ahora (necesita ~{need} MiB, libres {free} MiB)"})
+            if st.lease.enabled:
+                return {"lease": True, "wait_vram_mib": need}
+        return {}
+
+    # ------------------------------------------------------------------ sequences
+    def _seq_shape(ds: dict, cfg) -> dict:
+        """Mode, input/output sizes and data size for a sequence job, from the dataset's metadata (no loading)."""
+        from .jobs.seq import MODES
+
+        mode = MODES.get(ds["kind"])
+        if mode is None:
+            raise HTTPException(422, "dataset no compatible")
+        if mode == "text":
+            v = int(ds["meta"].get("vocab") or ds["cols"])
+            return {"mode": mode, "block": cfg.window, "n_in": v, "n_out": v,
+                    "bytes": int(ds["meta"].get("chars", 0)) * 8}
+        if mode == "forecast":
+            col = cfg.column or (ds["meta"].get("series") or {}).get("value")
+            cols = {c["name"]: c for c in st.datasets.profile(ds).get("columns", [])}
+            if not col or col not in cols or cols[col].get("kind") != "numeric":
+                raise HTTPException(422, "elige una columna numérica para pronosticar")
+            return {"mode": mode, "block": cfg.window, "n_in": 1, "n_out": 1, "bytes": int(ds["rows"]) * 4,
+                    "column": col}
+        h, w, c = ds["meta"]["shape"]
+        return {"mode": mode, "block": h, "n_in": w * c, "n_out": len(ds["meta"].get("classes") or []),
+                "bytes": int(ds["rows"]) * h * w * c}
+
+    def _seq_prepare(cfg, ds: dict, u: User, device: str) -> dict:
+        from .nn import seq as S
+
+        sh = _seq_shape(ds, cfg)
+        params = S.count_params(cfg.model, sh["mode"], sh["block"], sh["n_in"], sh["n_out"])
+        if params > 200_000_000:
+            raise HTTPException(422, f"modelo demasiado grande ({params:,} parámetros)")
+        out: dict = {}
+        if cfg.init_from:
+            src = st.db.get_run(cfg.init_from)
+            folder = settings.runs_dir / cfg.init_from
+            if src is None or src["kind"] != "seq" or not (u.is_admin or src["owner_id"] == u.id):
+                raise HTTPException(404, "run de origen no encontrado")
+            ckpt = next((folder / f for f in ("best.pt", "last.pt") if (folder / f).is_file()), None)
+            if ckpt is None or not (folder / "model.json").is_file():
+                raise HTTPException(422, "ese run no tiene pesos guardados")
+            m = json.loads((folder / "model.json").read_text(encoding="utf-8"))
+            if (m["model"] != cfg.model.model_dump() or m["mode"] != sh["mode"] or m["block"] != sh["block"]
+                    or m["n_in"] != sh["n_in"]):
+                raise HTTPException(422, "el modelo o los datos no coinciden con los del run de origen")
+            out["init_from"] = str(ckpt)
+        if device == "cuda":
+            out.update(_lease_decision(S.vram_mib(cfg.model, cfg.train, sh["block"], params, sh["bytes"]),
+                                       cfg.gpu_priority, u))
+        return out
+
+    @app.get("/api/seq/schema")
+    def seq_schema(_u: UserDep) -> dict:
+        from .nn import seq as S
+
+        return {"model": S.SeqModel.model_json_schema(), "train": S.SeqTrain.model_json_schema()}
+
+    @app.post("/api/seq/infer")
+    def seq_infer(body: dict, u: UserDep) -> dict:
+        from .jobs.seq import Config as SeqConfig
+        from .nn import seq as S
+
+        try:
+            cfg = SeqConfig.model_validate(body)
+        except ValidationError as e:
+            raise HTTPException(422, e.errors(include_url=False, include_context=False)) from None
+        ds = st.datasets.get(u, cfg.dataset)
+        if ds is None:
+            raise HTTPException(404, "dataset not found")
+        sh = _seq_shape(ds, cfg)
+        params = S.count_params(cfg.model, sh["mode"], sh["block"], sh["n_in"], sh["n_out"])
+        fv = _free_vram()
+        return {**sh, "params": params, "vram_mib": S.vram_mib(cfg.model, cfg.train, sh["block"], params, sh["bytes"]),
+                "free_vram_mib": fv[0] if fv else None, "total_vram_mib": fv[1] if fv else None,
+                "lease_available": st.lease.enabled and u.is_admin}
+
+    _gen_cache: dict[str, tuple] = {}
+
+    @app.post("/api/runs/{run_id}/generate")
+    def run_generate(run_id: str, body: GenerateIn, u: UserDep) -> dict:
+        """Interactive text generation from a finished language model (CPU, in this process)."""
+        from .nn import seq as S
+
+        run = _owned_run(run_id, u)
+        if run["kind"] != "seq":
+            raise HTTPException(422, "no es un modelo de secuencias")
+        folder = settings.runs_dir / run_id
+        weights = folder / "best.pt" if (folder / "best.pt").exists() else folder / "last.pt"
+        mtime = weights.stat().st_mtime if weights.exists() else 0
+        if run_id not in _gen_cache or _gen_cache[run_id][2] != mtime:
+            try:
+                model, meta = S.load_for_inference(folder)
+            except (FileNotFoundError, KeyError):
+                raise HTTPException(409, "el modelo aún no tiene pesos guardados") from None
+            if meta["mode"] != "text":
+                raise HTTPException(422, "solo los modelos de texto generan texto")
+            if len(_gen_cache) >= 3:
+                _gen_cache.pop(next(iter(_gen_cache)))
+            _gen_cache[run_id] = (model, meta, mtime)
+        model, meta, _ = _gen_cache[run_id]
+        return S.generate(model, meta["vocab"], meta["block"], body.prompt, body.length, body.temperature, body.top_k,
+                          details=True)
 
     @app.get("/api/nn/schema")
     def nn_schema(_u: UserDep) -> dict:
@@ -483,7 +598,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.post("/api/datasets/upload", status_code=201)
     async def upload_dataset(request: Request, u: UserDep,
                              filename: Annotated[str, Query(min_length=1, max_length=200)],
-                             name: Annotated[str | None, Query(max_length=80)] = None) -> dict:
+                             name: Annotated[str | None, Query(max_length=80)] = None,
+                             as_text: bool = False) -> dict:
         limit = (settings.max_upload_mb_admin if u.is_admin else settings.max_upload_mb_user) * 2**20
         declared = request.headers.get("content-length")
         if declared and declared.isdigit() and int(declared) > limit:
@@ -502,7 +618,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if size == 0:
                 raise HTTPException(422, "archivo vacío")
             try:
-                ds = await asyncio.to_thread(st.datasets.create_from_upload, u, tmp, filename, name)
+                ds = await asyncio.to_thread(st.datasets.create_from_upload, u, tmp, filename, name, as_text)
             except IngestError as e:
                 raise HTTPException(422, str(e)) from None
         finally:
@@ -568,6 +684,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if ds["kind"] != "image":
             raise HTTPException(422, "no es un dataset de imágenes")
         return st.datasets.images(ds, offset, limit, label)
+
+    @app.get("/api/datasets/{ds_id}/text")
+    def dataset_text(ds_id: str, u: UserDep, offset: Annotated[int, Query(ge=0)] = 0,
+                     limit: Annotated[int, Query(ge=1, le=20000)] = 4000) -> dict:
+        ds = _ds(ds_id, u)
+        if ds["kind"] != "text":
+            raise HTTPException(422, "no es un dataset de texto")
+        return st.datasets.text(ds, offset, limit)
 
     @app.post("/api/datasets/{ds_id}/target")
     def dataset_target(ds_id: str, body: TargetIn, u: UserDep) -> dict:

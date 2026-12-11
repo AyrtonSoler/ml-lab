@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from .ingest import Ingested, Limits, _save_images, _save_tabular
+from .ingest import Ingested, Limits, _save_images, _save_tabular, save_text
 
 
 @dataclass(frozen=True)
@@ -38,6 +38,14 @@ CATALOG: dict[str, Builtin] = {b.key: b for b in [
             "70 000 prendas de ropa de 28×28 en 10 clases.", 30),
     Builtin("cifar10", "CIFAR-10", "image", "classification",
             "60 000 imágenes a color de 32×32 en 10 clases (aviones, gatos, barcos…).", 170),
+    Builtin("clima", "Clima sintético", "tabular", "series",
+            "12 años de temperatura y lluvia diarias simuladas: tendencia, estaciones, semanas y ruido."),
+    Builtin("ondas", "Ondas", "tabular", "series",
+            "Suma de senoidales de distinto periodo más ruido: la serie más simple para pronosticar."),
+    Builtin("sumas", "Sumas", "text", "text",
+            "Líneas «123+45=168»: ¿aprende un modelo de lenguaje a sumar solo viendo ejemplos?"),
+    Builtin("python_code", "Código Python", "text", "text",
+            "~1.5 MB de la biblioteca estándar de Python (se toma de la instalación local)."),
 ]}
 
 
@@ -61,6 +69,9 @@ def materialize(key: str, out_dir: Path, cache_dir: Path, limits: Limits) -> Ing
         res.meta["target"] = tcol
         return res
 
+    if key in ("clima", "ondas", "sumas", "python_code"):
+        return _generated(key, out_dir, limits)
+
     if key == "digits":
         b = skd.load_digits()
         x = (b.images * (255 / 16)).round().clip(0, 255).astype(np.uint8)[..., None]
@@ -81,3 +92,56 @@ def materialize(key: str, out_dir: Path, cache_dir: Path, limits: Limits) -> Ing
     y = np.concatenate(ys).astype(np.int64)
     split = np.concatenate([np.zeros(len(xs[0]), np.uint8), np.ones(len(xs[1]), np.uint8)])
     return _save_images(x, y, list(parts[0].classes), split, out_dir)
+
+
+def _generated(key: str, out_dir: Path, limits: Limits) -> Ingested:
+    """Deterministic built-ins made locally (no download)."""
+    rng = np.random.default_rng(7)
+    if key == "clima":
+        n = 365 * 12
+        t = np.arange(n)
+        year = 2 * np.pi * t / 365.25
+        noise = np.zeros(n)
+        for i in range(1, n):  # AR(1): a warm day tends to be followed by another
+            noise[i] = 0.75 * noise[i - 1] + rng.normal(0, 1.6)
+        temp = 16 + 0.0006 * t - 7.5 * np.cos(year) + 0.8 * np.sin(2 * np.pi * t / 7) + noise
+        rain_p = 1 / (1 + np.exp(-(-1.2 + 1.4 * np.sin(year - 0.6))))
+        rain = np.where(rng.random(n) < rain_p, rng.gamma(1.4, 6.0, n), 0.0)
+        dates = pd.date_range("2014-01-01", periods=n, freq="D")
+        df = pd.DataFrame({"dia": t, "fecha": dates.strftime("%Y-%m-%d"), "temperatura": temp.round(2),
+                           "lluvia_mm": rain.round(1)})
+        res = _save_tabular(df, out_dir, limits)
+        res.meta["series"] = {"value": "temperatura", "time": "fecha"}
+        return res
+    if key == "ondas":
+        t = np.arange(6000)
+        y = (np.sin(2 * np.pi * t / 50) + 0.5 * np.sin(2 * np.pi * t / 13 + 1) + 0.3 * np.sin(2 * np.pi * t / 400)
+             + rng.normal(0, 0.12, len(t)))
+        res = _save_tabular(pd.DataFrame({"t": t, "valor": y.round(4)}), out_dir, limits)
+        res.meta["series"] = {"value": "valor", "time": "t"}
+        return res
+    if key == "sumas":
+        a = rng.integers(0, 1000, 160_000)
+        b = rng.integers(0, 1000, 160_000)
+        return save_text("".join(f"{x}+{y}={x + y}\n" for x, y in zip(a, b, strict=True)), out_dir)
+    # python_code: the local standard library, in a fixed order, ~1.5 MB
+    import sysconfig
+
+    lib = Path(sysconfig.get_paths()["stdlib"])
+    parts, size = [], 0
+    for f in sorted(lib.glob("*.py")):
+        if f.name.startswith("_") or "test" in f.name:
+            continue
+        try:
+            code = f.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        if not 2_000 < len(code) < 120_000:
+            continue
+        parts.append(f"# ==== {f.name}\n{code}\n")
+        size += len(parts[-1])
+        if size > 1_500_000:
+            break
+    text = "".join(parts)
+    vocab = {c for c, k in __import__("collections").Counter(text).items() if k >= 20}
+    return save_text("".join(c if c in vocab else "?" for c in text), out_dir)

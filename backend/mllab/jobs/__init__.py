@@ -8,7 +8,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from . import classic, nn, nn_search, toy_mlp
+from . import classic, nn, nn_search, seq, toy_mlp
 
 # kind -> (module path, config schema, may use the GPU)
 CATALOG: dict[str, tuple[str, type[BaseModel], bool]] = {
@@ -16,6 +16,7 @@ CATALOG: dict[str, tuple[str, type[BaseModel], bool]] = {
     "classic": ("mllab.jobs.classic", classic.Config, True),
     "nn": ("mllab.jobs.nn", nn.Config, True),
     "nn_search": ("mllab.jobs.nn_search", nn_search.Config, True),
+    "seq": ("mllab.jobs.seq", seq.Config, True),
 }
 
 

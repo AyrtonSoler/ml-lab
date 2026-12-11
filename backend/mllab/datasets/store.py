@@ -18,7 +18,7 @@ from ..db import Database
 from . import builtin
 from .ingest import Ingested, IngestError, Limits, _save_tabular, ingest_file, safe_name
 from .prepare import Recipe, prepare_images, prepare_tabular
-from .profile import profile_images, profile_tabular
+from .profile import profile_images, profile_tabular, profile_text
 
 BUILTIN_PREFIX = "builtin-"
 
@@ -103,6 +103,8 @@ class DatasetStore:
         # Profile once at creation; it is what the UI shows first.
         if res.kind == "tabular":
             prof = profile_tabular(pd.read_parquet(folder / "data.parquet"), meta.get("target"))
+        elif res.kind == "text":
+            prof = profile_text(folder)
         else:
             prof = profile_images(folder, meta)
         (folder / "profile.json").write_text(json.dumps(prof), encoding="utf-8")
@@ -119,10 +121,11 @@ class DatasetStore:
         return ds_id, self.root / ds_id
 
     # ------------------------------------------------------------------ creation
-    def create_from_upload(self, user: User, tmp: Path, filename: str, name: str | None) -> dict:
+    def create_from_upload(self, user: User, tmp: Path, filename: str, name: str | None,
+                           as_text: bool = False) -> dict:
         ds_id, folder = self._new_folder()
         try:
-            res = ingest_file(tmp, filename, folder, self.limits)
+            res = ingest_file(tmp, filename, folder, self.limits, as_text)
             size = _folder_size(folder)
             if not user.is_admin and self.usage(user.id) + size > self.quota_bytes:
                 raise IngestError("superas tu espacio para datasets; borra alguno primero")
@@ -238,6 +241,10 @@ class DatasetStore:
         return {"total": int(len(idx)), "offset": offset, "shape": list(x.shape[1:]),
                 "items": [{"index": int(i), "label": int(y[i]),
                            "pixels": base64.b64encode(np.ascontiguousarray(x[i]).tobytes()).decode()} for i in sel]}
+
+    def text(self, ds: dict, offset: int, limit: int) -> dict:
+        text = (self.folder(ds) / "text.txt").read_text(encoding="utf-8")
+        return {"total": len(text), "offset": offset, "text": text[offset: offset + limit]}
 
     def prepare(self, ds: dict, recipe: Recipe) -> dict:
         if ds["kind"] == "tabular":

@@ -42,7 +42,7 @@ CREATE TABLE IF NOT EXISTS datasets (
     id          TEXT PRIMARY KEY,
     owner_id    INTEGER REFERENCES users(id) ON DELETE CASCADE,  -- NULL = built-in, visible to everyone
     name        TEXT NOT NULL,
-    kind        TEXT NOT NULL CHECK (kind IN ('tabular', 'image')),
+    kind        TEXT NOT NULL CHECK (kind IN ('tabular', 'image', 'text')),
     source      TEXT NOT NULL,
     rows        INTEGER NOT NULL,
     cols        INTEGER NOT NULL,
@@ -67,6 +67,29 @@ class Database:
         path.parent.mkdir(parents=True, exist_ok=True)
         with self.connect() as c:
             c.executescript(SCHEMA)
+        self._migrate()
+
+    def _migrate(self) -> None:
+        """Schema changes for databases created by older versions (PRAGMA user_version)."""
+        conn = sqlite3.connect(self.path, timeout=10)
+        try:
+            version = conn.execute("PRAGMA user_version").fetchone()[0]
+            if version < 1:
+                # v1: datasets.kind also accepts 'text'. SQLite cannot alter a CHECK: rebuild the table.
+                sql = conn.execute("SELECT sql FROM sqlite_master WHERE name = 'datasets'").fetchone()[0]
+                if "'text'" not in sql:
+                    conn.execute("PRAGMA foreign_keys = OFF")
+                    conn.execute("BEGIN")
+                    conn.execute(sql.replace("CREATE TABLE datasets", "CREATE TABLE datasets_v1", 1)
+                                 .replace("('tabular', 'image')", "('tabular', 'image', 'text')"))
+                    conn.execute("INSERT INTO datasets_v1 SELECT * FROM datasets")
+                    conn.execute("DROP TABLE datasets")
+                    conn.execute("ALTER TABLE datasets_v1 RENAME TO datasets")
+                    conn.execute("CREATE INDEX IF NOT EXISTS datasets_owner ON datasets(owner_id, created_at)")
+                    conn.execute("COMMIT")
+                conn.execute("PRAGMA user_version = 1")
+        finally:
+            conn.close()
 
     @contextmanager
     def connect(self) -> Iterator[sqlite3.Connection]:

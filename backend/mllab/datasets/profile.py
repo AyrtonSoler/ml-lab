@@ -104,3 +104,20 @@ def profile_images(folder: Path, meta: dict) -> dict:
         sp = np.load(split_path, allow_pickle=False)
         out["split"] = {"train": int((sp == 0).sum()), "test": int((sp == 1).sum())}
     return out
+
+
+def profile_text(folder: Path) -> dict:
+    text = (folder / "text.txt").read_text(encoding="utf-8")
+    counts: dict[str, int] = {}
+    for ch in text:
+        counts[ch] = counts.get(ch, 0) + 1
+    top = sorted(counts.items(), key=lambda kv: -kv[1])
+    n = len(text)
+    probs = np.array([c for _, c in top], dtype=np.float64) / n
+    return {
+        "kind": "text", "chars": n, "lines": text.count("\n") + 1, "words": len(text.split()),
+        "vocab": len(counts), "chars_top": [{"ch": ch, "count": c} for ch, c in top[:120]],
+        # entropy of the character distribution = what a model that ignores context could reach (bits/char)
+        "unigram_bits": round(float(-(probs * np.log2(probs)).sum()), 3),
+        "sample": text[:4000],
+    }
