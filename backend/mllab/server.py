@@ -3,6 +3,7 @@
 
 import asyncio
 import contextlib
+import json
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -215,7 +216,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             cfg = jobs.validate(body.kind, body.config)
         except ValidationError as e:
             raise HTTPException(422, e.errors(include_url=False, include_context=False)) from None
-        device = body.device or devices.best_device()
+        gpu_job = jobs.uses_gpu(body.kind, cfg)
+        device = body.device or (devices.best_device() if gpu_job else "cpu")
         if device not in devices.available_devices():
             raise HTTPException(422, f"device '{device}' not available here")
 
@@ -223,7 +225,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             v = st.availability.for_guest(st.manager.admin_busy())
             if not v.allowed:
                 raise HTTPException(423, {"reason": v.reason, "message": v.message})
-        if device == "cuda" and jobs.uses_gpu(body.kind):
+        if device == "cuda" and gpu_job:
             v = st.availability.for_gpu_job()
             if not v.allowed:
                 raise HTTPException(423, {"reason": v.reason, "message": v.message})
@@ -238,15 +240,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             ds = st.datasets.get(u, ds_id)
             if ds is None:
                 raise HTTPException(404, "dataset not found")
-            try:
-                x2, y2, n_cls = st.datasets.xy2d(ds)
-            except ValueError as e:
-                raise HTTPException(422, str(e)) from None
+            if jobs.input_mode(body.kind) == "dataset":
+                ds_inputs = {"dataset_dir": str(st.datasets.folder(ds)), "dataset_kind": ds["kind"],
+                             "meta": ds["meta"]}
 
-            def build_inputs(run_dir: Path) -> dict:
-                path = run_dir / "input.npz"
-                np.savez(path, x=x2, y=y2)
-                return {"xy": str(path), "classes": n_cls}
+                def build_inputs(_run_dir: Path) -> dict:
+                    return ds_inputs
+            else:
+                try:
+                    x2, y2, n_cls = st.datasets.xy2d(ds)
+                except ValueError as e:
+                    raise HTTPException(422, str(e)) from None
+
+                def build_inputs(run_dir: Path) -> dict:
+                    path = run_dir / "input.npz"
+                    np.savez(path, x=x2, y=y2)
+                    return {"xy": str(path), "classes": n_cls}
 
         run_id = st.manager.start(u.id, u.is_admin, body.kind, cfg.model_dump(), device, build_inputs)
         st.db.audit(u.id, "job.start", {"run": run_id, "kind": body.kind, "device": device})
@@ -266,6 +275,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/api/runs/{run_id}")
     def get_run(run_id: str, u: UserDep) -> dict:
         return _owned_run(run_id, u)
+
+    @app.get("/api/runs/{run_id}/report")
+    def run_report(run_id: str, u: UserDep) -> dict:
+        """Final evaluation and last visual frames of a finished classic run."""
+        _owned_run(run_id, u)
+        folder = settings.runs_dir / run_id
+        out: dict = {}
+        for name in ("eval", "visuals"):
+            f = folder / f"{name}.json"
+            out[name] = json.loads(f.read_text(encoding="utf-8")) if f.is_file() else None
+        return out
+
+    @app.get("/api/classic/algorithms")
+    def classic_algorithms(_u: UserDep) -> list[dict]:
+        from .classic.algorithms import catalog
+
+        return catalog()
 
     @app.post("/api/runs/{run_id}/control")
     def control(run_id: str, body: ControlIn, u: UserDep) -> dict:

@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import { api, type Devices, type User } from './api'
 import { BackendPicker } from './components/BackendPicker'
+import { Classic } from './pages/Classic'
 import { Datasets } from './pages/Datasets'
 import { Lab } from './pages/Lab'
 import { Login } from './pages/Login'
 
-type Page = 'train' | 'datasets'
+type Page = 'train' | 'classic' | 'datasets'
 
 export default function App() {
   const [user, setUser] = useState<User | null | undefined>(undefined)
@@ -29,7 +30,8 @@ export default function App() {
       <header>
         <h1><img src="/favicon.svg" alt="" width={22} /> ML Lab</h1>
         <nav className="tabs nav">
-          <button className={page === 'train' ? 'tab active' : 'tab'} onClick={() => setPage('train')}>Entrenar</button>
+          <button className={page === 'train' ? 'tab active' : 'tab'} onClick={() => setPage('train')}>Red 2D</button>
+          <button className={page === 'classic' ? 'tab active' : 'tab'} onClick={() => setPage('classic')}>Clásico</button>
           <button className={page === 'datasets' ? 'tab active' : 'tab'} onClick={() => setPage('datasets')}>Datasets</button>
         </nav>
         <DeviceBadge devices={devices} />
@@ -40,6 +42,9 @@ export default function App() {
       {/* Both pages stay mounted so live training keeps streaming while browsing datasets. */}
       <div hidden={page !== 'train'}>
         <Lab user={user} devices={devices} dataset={trainDataset} onDatasetChange={setTrainDataset} />
+      </div>
+      <div hidden={page !== 'classic'}>
+        <Classic user={user} />
       </div>
       <div hidden={page !== 'datasets'}>
         <Datasets user={user} onTrain={(id) => { setTrainDataset(id); setPage('train') }} />

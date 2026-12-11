@@ -16,6 +16,9 @@ dependencies = [
     "pyarrow>=18",
     "scikit-learn>=1.6",
     "pillow>=11",
+    "xgboost>=3.0",
+    "lightgbm>=4.5",
+    "umap-learn>=0.5.7",
 ]
 
 [project.scripts]

@@ -202,3 +202,42 @@ canvas.draw { cursor: crosshair; }
 .swatch.active { border-color: #fff; box-shadow: 0 0 0 2px #0b1220 inset; }
 .gen-form { max-width: 460px; }
 .self-start { align-self: flex-start; }
+
+/* ---------------------------------------------------------------- F2: classic ML */
+.check { display: flex; align-items: center; gap: 6px; }
+.check input { width: auto; margin: 0; }
+.wide { grid-column: 1 / -1; }
+details.more { margin: 4px 0 12px; }
+details.more summary { cursor: pointer; color: var(--muted); font-size: 12px; margin-bottom: 8px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; font-size: 12px; color: var(--muted); }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+.tree-wrap { overflow: auto; max-height: 520px; }
+.tree text { fill: var(--text); }
+.tree .tree-title { font-size: 11px; font-weight: 600; }
+.tree .tree-sub { font-size: 10px; fill: var(--muted); }
+.tree .tree-edge { font-size: 10px; fill: #64748b; }
+.eval { display: flex; flex-direction: column; gap: 12px; }
+.eval-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; align-items: start; }
+.eval-grid .card { background: var(--panel-2); }
+table.metrics { border-collapse: collapse; font-size: 13px; align-self: flex-start; min-width: 420px; }
+table.metrics th, table.metrics td { padding: 4px 12px; text-align: right; border-bottom: 1px solid var(--border); }
+table.metrics td:first-child, table.metrics th:first-child { text-align: left; color: var(--muted); }
+table.metrics td.hl { color: var(--accent); font-weight: 600; }
+.confusion-wrap { overflow: auto; max-width: 100%; }
+table.confusion { border-collapse: collapse; font-size: 12px; }
+table.confusion th { color: var(--muted); font-weight: 500; padding: 3px 6px; white-space: nowrap; }
+table.confusion th.corner { font-size: 10px; }
+table.confusion td { min-width: 30px; height: 28px; text-align: center; border: 1px solid #0b1220; }
+table.confusion.compact td { min-width: 22px; height: 22px; font-size: 10px; }
+.axis { fill: var(--muted); font-size: 10px; }
+.hist-bars.tall { height: 110px; }
+.spread { display: flex; justify-content: space-between; }
+.importance .imp-row { display: grid; grid-template-columns: 120px 1fr 64px; gap: 8px; align-items: center; font-size: 12px; margin: 3px 0; }
+.imp-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.imp-bar { background: #0b1220; border-radius: 4px; height: 10px; overflow: hidden; }
+.imp-bar i { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
+.imp-bar i.neg { background: #fb923c; }
+.imp-val { text-align: right; font-variant-numeric: tabular-nums; }
+.components { display: flex; flex-wrap: wrap; gap: 10px; }
+.components figure { margin: 0; text-align: center; }
+canvas.pix { width: 64px; height: 64px; image-rendering: pixelated; border-radius: 4px; }

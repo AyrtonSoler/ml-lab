@@ -8,11 +8,12 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from . import toy_mlp
+from . import classic, toy_mlp
 
-# kind -> (module path, config schema, uses GPU)
+# kind -> (module path, config schema, may use the GPU)
 CATALOG: dict[str, tuple[str, type[BaseModel], bool]] = {
     "toy_mlp": ("mllab.jobs.toy_mlp", toy_mlp.Config, True),
+    "classic": ("mllab.jobs.classic", classic.Config, True),
 }
 
 
@@ -22,8 +23,17 @@ def validate(kind: str, config: dict[str, Any]) -> BaseModel:
     return CATALOG[kind][1].model_validate(config)
 
 
-def uses_gpu(kind: str) -> bool:
+def uses_gpu(kind: str, cfg: BaseModel | None = None) -> bool:
+    """Whether this job would use the GPU. Without a config, whether the kind can use it at all."""
+    mod = load(kind)
+    if cfg is not None and hasattr(mod, "uses_gpu"):
+        return mod.uses_gpu(cfg)
     return CATALOG[kind][2]
+
+
+def input_mode(kind: str) -> str:
+    """'xy2d': the server exports 2 features + labels; 'dataset': the job reads the dataset folder."""
+    return getattr(load(kind), "INPUT", "xy2d")
 
 
 def load(kind: str):

@@ -84,6 +84,18 @@ export interface Recipe {
   missing: string; scaling: string; encoding: string
 }
 
+export interface JsonSchemaProp {
+  type?: string; title?: string; description?: string; default?: unknown
+  minimum?: number; maximum?: number; exclusiveMinimum?: number; exclusiveMaximum?: number
+  enum?: string[]; const?: unknown; anyOf?: JsonSchemaProp[]
+}
+
+export interface ClassicAlgo {
+  key: string; name: string; family: 'regression' | 'classification' | 'supervised' | 'clustering' | 'dimred'
+  tasks: string[]; description: string; default_delay_ms: number; gpu: boolean
+  schema: { properties: Record<string, JsonSchemaProp> }
+}
+
 export class ApiError extends Error {
   status: number
   detail: unknown
@@ -171,6 +183,9 @@ export const api = {
       xhr.send(file)
     })
   },
+  classicAlgorithms: () => request<ClassicAlgo[]>('GET', '/api/classic/algorithms'),
+  report: (run: string) => request<{ eval: Record<string, any> | null; visuals: Record<string, any> | null }>(
+    'GET', `/api/runs/${run}/report`),
   control: (run: string, cmd: 'pause' | 'resume' | 'stop' | 'set', params?: Record<string, number>) =>
     request('POST', `/api/runs/${run}/control`, { cmd, params: params ?? {} }),
 }

@@ -8,7 +8,7 @@ interface Props {
   title: string
   series: Series[]
   // Column store: x (step) + one array per series. Mutated in place by the parent; `version` triggers redraws.
-  data: { step: number[]; [k: string]: number[] }
+  data: { step: number[]; [k: string]: (number | null)[] }
   version: number
   height?: number
 }
@@ -29,7 +29,7 @@ export function LiveChart({ title, series, data, version, height = 220 }: Props)
         { stroke: '#9ca3af', grid: { stroke: '#1f2937' } },
         ...(series.some((s) => s.scale === 'y2') ? [{ scale: 'y2', side: 1, stroke: '#9ca3af', grid: { show: false } }] : []),
       ],
-      series: [{ label: 'step' }, ...series.map((s) => ({ label: s.label, stroke: s.color, width: 1.6, scale: s.scale ?? 'y' }))],
+      series: [{ label: 'step' }, ...series.map((s) => ({ label: s.label, stroke: s.color, width: 1.6, scale: s.scale ?? 'y', spanGaps: true }))],
       legend: { live: true },
     }
     plot.current = new uPlot(opts, [data.step, ...series.map((s) => data[s.key] ?? [])], el)
