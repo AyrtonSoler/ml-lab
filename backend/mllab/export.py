@@ -146,7 +146,7 @@ def export(run: dict, run_dir: Path, fmt: str) -> tuple[Path, dict]:
         return out, json.loads(desc_path.read_text(encoding="utf-8"))
     module, example, desc = build_module(run, run_dir)
     out.parent.mkdir(exist_ok=True)
-    tmp = out.with_suffix(".tmp")
+    tmp = out.with_name("tmp-" + out.name)  # keeps the extension: torch.export.save expects .pt2
     dims = {0: torch.export.Dim("batch", min=1, max=65536)}
     if run["kind"] == "seq" and example.dim() >= 2:
         dims[1] = torch.export.Dim("time", min=2, max=max(2, int(json.loads(
