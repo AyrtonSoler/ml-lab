@@ -13,8 +13,11 @@ import {
   type FiltersMsg, type InspectMsg, type LayersMsg, type ProbeMsg, type SamplesMsg,
 } from '../components/NetViews'
 import { SchemaForm, schemaDefaults } from '../components/SchemaForm'
+import { SearchView, type TrialRec, type TrialsMsg } from '../components/SearchView'
 
-const CHANNELS = ['points', 'boundary', 'layers', 'inspect', 'filters', 'probe', 'samples']
+const CHANNELS = ['points', 'boundary', 'layers', 'inspect', 'filters', 'probe', 'samples', 'trials']
+const OPTIMIZERS = ['sgd', 'momentum', 'adam', 'adamw', 'rmsprop']
+const ACTIVATIONS = ['relu', 'leaky_relu', 'gelu', 'silu', 'tanh', 'elu']
 const ACTIVE = new Set(['queued', 'running', 'paused', 'waiting-gpu'])
 const LOSS_COLORS: Record<string, string> = { train_loss: '#f87171', val_loss: '#fb923c', train_acc: '#60a5fa', val_acc: '#34d399', val_r2: '#34d399', lr: '#a78bfa' }
 const HIDDEN = new Set(['epoch', 'elapsed', 'lr'])
@@ -22,9 +25,11 @@ const HIDDEN = new Set(['epoch', 'elapsed', 'lr'])
 type Cols = { step: number[]; [k: string]: (number | null)[] }
 interface Live {
   points: PointsMsg | null; boundary: BoundaryMsg | null; layers: LayersMsg | null; inspect: InspectMsg | null
-  filters: FiltersMsg | null; probe: ProbeMsg | null; samples: SamplesMsg | null
+  filters: FiltersMsg | null; probe: ProbeMsg | null; samples: SamplesMsg | null; trials: TrialsMsg | null
 }
-const NO_LIVE: Live = { points: null, boundary: null, layers: null, inspect: null, filters: null, probe: null, samples: null }
+const NO_LIVE: Live = { points: null, boundary: null, layers: null, inspect: null, filters: null, probe: null, samples: null, trials: null }
+const DEFAULT_SPACE = { lr: true, lr_min: 1e-4, lr_max: 3e-2, weight_decay: false, dropout: false, width: false,
+  optimizers: [] as string[], batch_sizes: [] as number[], activations: [] as string[] }
 
 export function Nets({ user }: { user: User }) {
   const [datasets, setDatasets] = useState<DatasetRow[]>([])
@@ -38,6 +43,9 @@ export function Nets({ user }: { user: User }) {
   const [gpuPriority, setGpuPriority] = useState(false)
   const [initFrom, setInitFrom] = useState<string | null>(null)
   const [infer, setInfer] = useState<InferResult | null>(null)
+  const [space, setSpace] = useState(DEFAULT_SPACE)
+  const [search, setSearch] = useState({ n_trials: 20, trial_epochs: 8, pruning: true })
+  const [batchText, setBatchText] = useState('')
 
   const [runs, setRuns] = useState<Run[]>([])
   const [avail, setAvail] = useState<Availability | null>(null)
@@ -60,7 +68,7 @@ export function Nets({ user }: { user: User }) {
   const selectedRef = useRef<string | null>(null)
   selectedRef.current = selected
 
-  const refreshRuns = useCallback(() => api.runs().then((r) => setRuns(r.filter((x) => x.kind === 'nn'))).catch(() => {}), [])
+  const refreshRuns = useCallback(() => api.runs().then((r) => setRuns(r.filter((x) => x.kind === 'nn' || x.kind === 'nn_search'))).catch(() => {}), [])
 
   useEffect(() => {
     api.nnSchema().then((s) => { setTrainSchema(s.train.properties); setTrain({ ...schemaDefaults(s.train.properties), ...PRESETS[0].train }) }).catch(() => {})
@@ -189,6 +197,44 @@ export function Nets({ user }: { user: User }) {
     }
   }
 
+  async function startSearch() {
+    if (!dsId) return
+    setError(null)
+    const batches = batchText.split(/[\s,;]+/).map(Number).filter((n) => Number.isInteger(n) && n > 0)
+    try {
+      const { run } = await api.startJob('nn_search', {
+        graph, dataset: dsId, train, recipe, ...search, gpu_priority: gpuPriority,
+        space: { ...space, batch_sizes: batches }, ...(maxRows ? { max_rows: maxRows } : {}),
+      })
+      await refreshRuns()
+      await select(run)
+    } catch (e) {
+      setError(describeError(e))
+    }
+  }
+
+  function applyTrial(t: TrialRec, r: Run) {
+    // same transformation as the server's nn_search.apply()
+    const p = t.params
+    const g = structuredClone(r.config.graph) as NetGraph
+    const walk = (layers: NetGraph['layers']) => {
+      for (const l of layers) {
+        if (p.width !== undefined && l.type === 'dense') l.units = Math.max(1, Math.round(l.units * Number(p.width)))
+        if (p.width !== undefined && l.type === 'conv') l.filters = Math.max(1, Math.round(l.filters * Number(p.width)))
+        if (p.dropout !== undefined && l.type === 'dropout') l.p = Math.round(Number(p.dropout) * 1000) / 1000
+        if (p.activation !== undefined && 'activation' in l && l.activation !== 'none') (l as { activation: string }).activation = String(p.activation)
+        if (l.type === 'residual') walk(l.layers)
+      }
+    }
+    walk(g.layers)
+    const t2: Record<string, unknown> = { ...train, ...(r.config.train as Record<string, unknown>) }
+    for (const k of ['lr', 'weight_decay', 'optimizer', 'batch_size']) if (p[k] !== undefined) t2[k] = p[k]
+    setGraph(g)
+    setTrain(t2)
+    setDsId(String(r.config.dataset))
+    setNotice(`Configuración de la prueba #${t.n} copiada al editor: ajusta las épocas y entrena.`)
+  }
+
   function loadRunConfig(r: Run) {
     setGraph(r.config.graph as NetGraph)
     setTrain({ ...train, ...(r.config.train as Record<string, unknown>) })
@@ -257,7 +303,7 @@ export function Nets({ user }: { user: User }) {
               <label>Continuar desde los pesos de
                 <select value={initFrom ?? ''} onChange={(e) => setInitFrom(e.target.value || null)}>
                   <option value="">— desde cero —</option>
-                  {runs.filter((r) => r.status === 'done' || r.status === 'stopped').map((r) => (
+                  {runs.filter((r) => r.kind === 'nn' && (r.status === 'done' || r.status === 'stopped')).map((r) => (
                     <option key={r.id} value={r.id}>{r.id.slice(0, 6)} · {headline(r)}</option>
                   ))}
                 </select>
@@ -271,17 +317,46 @@ export function Nets({ user }: { user: User }) {
             <button onClick={start} disabled={blocked || !dsId || !infer?.ok} title={blocked ? avail?.message ?? '' : ''}>▶ Entrenar</button>
           </section>
 
+          <section className="card">
+            <details>
+              <summary><strong>Búsqueda de hiperparámetros</strong> <span className="muted small">(Optuna)</span></summary>
+              <p className="muted small">Entrena varias veces esta red con valores distintos y se queda con la de menor pérdida de
+                validación. Lo que no marques se queda como en “Entrenamiento”.</p>
+              <div className="grid2">
+                <label>Pruebas<input type="number" min={2} max={200} value={search.n_trials} onChange={(e) => setSearch({ ...search, n_trials: Number(e.target.value) })} /></label>
+                <label>Épocas por prueba<input type="number" min={1} max={100} value={search.trial_epochs} onChange={(e) => setSearch({ ...search, trial_epochs: Number(e.target.value) })} /></label>
+              </div>
+              <label className="check"><input type="checkbox" checked={space.lr} onChange={(e) => setSpace({ ...space, lr: e.target.checked })} />learning rate entre
+                <input type="number" step="any" style={{ width: 80 }} value={space.lr_min} onChange={(e) => setSpace({ ...space, lr_min: Number(e.target.value) })} /> y
+                <input type="number" step="any" style={{ width: 80 }} value={space.lr_max} onChange={(e) => setSpace({ ...space, lr_max: Number(e.target.value) })} /></label>
+              <label className="check"><input type="checkbox" checked={space.weight_decay} onChange={(e) => setSpace({ ...space, weight_decay: e.target.checked })} />weight decay (1e-6 a 1e-2)</label>
+              <label className="check"><input type="checkbox" checked={space.dropout} onChange={(e) => setSpace({ ...space, dropout: e.target.checked })} />dropout de todas las capas Dropout (0 a 0.6)</label>
+              <label className="check"><input type="checkbox" checked={space.width} onChange={(e) => setSpace({ ...space, width: e.target.checked })} />ancho de la red (×0.5, ×1, ×1.5, ×2)</label>
+              <div className="multi"><span className="muted small">Optimizadores:</span>
+                {OPTIMIZERS.map((o) => <label key={o} className="check"><input type="checkbox" checked={space.optimizers.includes(o)}
+                  onChange={(e) => setSpace({ ...space, optimizers: e.target.checked ? [...space.optimizers, o] : space.optimizers.filter((x) => x !== o) })} />{o}</label>)}
+              </div>
+              <div className="multi"><span className="muted small">Activaciones:</span>
+                {ACTIVATIONS.map((o) => <label key={o} className="check"><input type="checkbox" checked={space.activations.includes(o)}
+                  onChange={(e) => setSpace({ ...space, activations: e.target.checked ? [...space.activations, o] : space.activations.filter((x) => x !== o) })} />{o}</label>)}
+              </div>
+              <label>Tamaños de lote (separados por coma, vacío = fijo)<input value={batchText} placeholder="32, 64, 128" onChange={(e) => setBatchText(e.target.value)} /></label>
+              <label className="check"><input type="checkbox" checked={search.pruning} onChange={(e) => setSearch({ ...search, pruning: e.target.checked })} />cortar pruebas que van peor que la mediana</label>
+              <button onClick={startSearch} disabled={blocked || !dsId || !infer?.ok}>🔍 Buscar</button>
+            </details>
+          </section>
+
           <section className="card runs">
             <h2>Runs</h2>
             {runs.length === 0 && <p className="muted small">Aún no hay redes entrenadas.</p>}
             <ul>
               {runs.map((r) => (
                 <li key={r.id} className={r.id === selected ? 'active' : ''} onClick={() => select(r.id)}>
-                  <input type="checkbox" title="Comparar" checked={compare.has(r.id)} onClick={(e) => e.stopPropagation()}
+                  <input type="checkbox" title="Comparar" disabled={r.kind !== 'nn'} checked={compare.has(r.id)} onClick={(e) => e.stopPropagation()}
                     onChange={(e) => setCompare((s) => { const n = new Set(s); if (e.target.checked) n.add(r.id); else n.delete(r.id); return n })} />
                   <span className={`dot ${r.status}`} />
                   <code>{r.id.slice(0, 6)}</code>
-                  <span>{(r.config.graph as NetGraph | undefined)?.layers.length ?? '?'} capas</span>
+                  <span>{r.kind === 'nn_search' ? `búsqueda · ${String(r.config.n_trials)} pruebas` : `${(r.config.graph as NetGraph | undefined)?.layers.length ?? '?'} capas`}</span>
                   {user.role === 'admin' && r.owner && r.owner !== user.username && <span className="tag">{r.owner}</span>}
                   <span className="muted small right">{headline(r)}</span>
                 </li>
@@ -303,17 +378,17 @@ export function Nets({ user }: { user: User }) {
           {tab === 'run' && run && (
             <>
               <div className="card toolbar">
-                <strong>Red {run.id.slice(0, 6)}</strong>
+                <strong>{run.kind === 'nn_search' ? 'Búsqueda' : 'Red'} {run.id.slice(0, 6)}</strong>
                 <span className={`pill ${run.status}`}>{run.status}</span>
                 <span className="muted small">{datasets.find((d) => d.id === run.config.dataset)?.name ?? String(run.config.dataset)} · {run.device}</span>
                 <div className="spacer" />
                 {ACTIVE.has(run.status) && (
                   <>
-                    <label className="inline small" title="Cambia el learning rate sin reiniciar">lr
+                    {run.kind === 'nn' && <label className="inline small" title="Cambia el learning rate sin reiniciar">lr
                       <input type="number" step="any" min={0} style={{ width: 90 }} value={liveLr ?? currentLr ?? ''}
                         onChange={(e) => setLiveLr(Number(e.target.value))}
                         onKeyDown={(e) => { if (e.key === 'Enter' && liveLr) api.control(run.id, 'set', { lr: liveLr }).catch((x) => setError(describeError(x))) }} />
-                    </label>
+                    </label>}
                     {run.status === 'paused'
                       ? <button className="small" onClick={() => api.control(run.id, 'resume').catch((e) => setError(describeError(e)))}>▶ Reanudar</button>
                       : <button className="small" onClick={() => api.control(run.id, 'pause').catch((e) => setError(describeError(e)))}>⏸ Pausar</button>}
@@ -322,8 +397,8 @@ export function Nets({ user }: { user: User }) {
                 )}
                 {!ACTIVE.has(run.status) && (
                   <>
-                    <button className="small ghost" onClick={() => loadRunConfig(run)} title="Copia la arquitectura y el entrenamiento al editor">Editar copia</button>
-                    {(run.status === 'done' || run.status === 'stopped') && (
+                    {run.kind === 'nn' && <button className="small ghost" onClick={() => loadRunConfig(run)} title="Copia la arquitectura y el entrenamiento al editor">Editar copia</button>}
+                    {run.kind === 'nn' && (run.status === 'done' || run.status === 'stopped') && (
                       <>
                         <button className="small ghost" onClick={() => { loadRunConfig(run); setInitFrom(run.id) }} title="Misma red, partiendo de estos pesos">Seguir entrenando</button>
                         <a className="button small ghost" href={api.checkpointUrl(run.id)} download>⬇ Pesos</a>
@@ -335,33 +410,40 @@ export function Nets({ user }: { user: User }) {
               {notice && <div className="card warn small">{notice}</div>}
               {run.status === 'failed' && <div className="card error">{String(run.summary?.error ?? error ?? 'falló')}</div>}
               {logs.length > 0 && ACTIVE.has(run.status) && <div className="card small muted">{logs[logs.length - 1]}</div>}
-              {series.length > 0 && (
+              {run.kind === 'nn_search' && (live.trials || report?.trials) && (
+                <div className="card"><h2>Búsqueda de hiperparámetros</h2>
+                  <SearchView msg={live.trials ?? { trials: report!.trials, best: report!.best?.n ?? null, metric: report!.metric,
+                    n_trials: Number(run.config.n_trials), epochs: Number(run.config.trial_epochs), importances: report!.importances }}
+                    onApply={(t) => applyTrial(t, run)} />
+                </div>
+              )}
+              {run.kind === 'nn' && series.length > 0 && (
                 <div className="card"><LiveChart title="Pérdida (izq.) y exactitud / R² (der.) por paso" series={series} data={cols.current} version={version} /></div>
               )}
-              {rows.length > 0 && (
+              {run.kind === 'nn' && rows.length > 0 && (
                 <div className="card">
                   <h3>Arquitectura <span className="muted small">— clic en una capa para ver sus activaciones y estadísticas. Rojo: neuronas muertas · amarillo: saturadas</span></h3>
                   <ArchView rows={rows} input={inputShape} stats={live.layers} selected={inspect} onSelect={pickLayer} />
                 </div>
               )}
-              <div className="row">
+              {run.kind === 'nn' && <div className="row">
                 <div className="card grow"><h3>Capa {layerPath ?? ''}</h3><LayerDetail stats={live.layers} path={layerPath} /></div>
                 <div className="card grow"><h3>Flujo del gradiente</h3><GradientFlow stats={live.layers} /></div>
-              </div>
+              </div>}
               {(live.inspect || inspect !== null) && (
                 <div className="card"><h3>Qué ve la capa</h3>
                   {ACTIVE.has(run.status) ? <InspectView msg={live.inspect} probe={live.probe} />
                     : <p className="muted small">La inspección de activaciones funciona mientras la red entrena.</p>}
                 </div>
               )}
-              {isImageRun && (
+              {run.kind === 'nn' && isImageRun && (
                 <div className="row">
                   {live.filters && <div className="card grow"><h3>Filtros de la primera convolución</h3><FiltersView msg={live.filters} /></div>}
                   {live.probe && <div className="card grow"><h3>Predicciones en vivo (validación)</h3><SamplesView probe={live.probe} samples={live.samples} /></div>}
                 </div>
               )}
               {live.points && <div className="card"><h3>Predicciones en el plano</h3><ClassicView {...NO_CLASSIC} points={live.points} boundary={live.boundary} /></div>}
-              {report && (
+              {report && run.kind === 'nn' && (
                 <div className="card"><h2>Evaluación (mejores pesos)</h2>
                   <EvalReport report={report as any} />
                 </div>

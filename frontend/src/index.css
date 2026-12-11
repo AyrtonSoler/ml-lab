@@ -302,3 +302,10 @@ canvas.pix { image-rendering: pixelated; border-radius: 3px; background: #000; }
 td.cfg { max-width: 360px; }
 .runs li input[type=checkbox] { width: auto; flex: none; margin: 0; }
 .gradflow .imp-row { grid-template-columns: 70px 1fr 64px; }
+.multi { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; margin: 6px 0; }
+.multi label.check { margin: 0; font-size: 12px; }
+.best-trial { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 10px; margin: 8px 0;
+  border: 1px solid #facc1566; border-radius: 8px; background: #facc150d; font-size: 13px; }
+table.trials tr.best td { background: #facc1514; }
+table.trials td, table.trials th { font-size: 12px; padding: 3px 8px; }
+.search .importance { margin: 10px 0; max-width: 520px; }

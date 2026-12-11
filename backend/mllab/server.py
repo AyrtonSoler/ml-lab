@@ -280,7 +280,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     return {"xy": str(path), "classes": n_cls}
 
         lease = False
-        if body.kind == "nn":
+        if body.kind in ("nn", "nn_search"):
             extra = _nn_prepare(cfg, ds, u, device)
             lease = extra.pop("lease", False)
             base_inputs = build_inputs
@@ -333,7 +333,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except GraphError as e:
             raise HTTPException(422, {"message": str(e), "path": e.path}) from None
         out: dict = {}
-        if cfg.init_from:
+        if getattr(cfg, "init_from", None):
             src = st.db.get_run(cfg.init_from)
             folder = settings.runs_dir / cfg.init_from
             if src is None or src["kind"] != "nn" or not (u.is_admin or src["owner_id"] == u.id):

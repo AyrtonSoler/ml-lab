@@ -233,3 +233,41 @@ MLP_FLAT = {"layers": [{"type": "flatten"}, {"type": "dense", "units": 16}]}
 
 def test_paths_exist():
     assert Path(nnjob.__file__).exists()
+
+
+# ------------------------------------------------------------------------------------------------ search
+def test_search_apply_and_space_validation():
+    from mllab.jobs.nn_search import Space, apply
+
+    g, t = apply({"layers": [{"type": "dense", "units": 10, "activation": "relu"}, {"type": "dropout", "p": 0.1},
+                             {"type": "residual", "activation": "relu", "layers": [
+                                 {"type": "conv", "filters": 8, "activation": "none"}]}]},
+                 {"lr": 1e-3}, {"width": 2.0, "dropout": 0.33333, "activation": "gelu", "lr": 0.02})
+    assert g["layers"][0] == {"type": "dense", "units": 20, "activation": "gelu"}
+    assert g["layers"][1]["p"] == 0.333 and g["layers"][2]["layers"][0]["filters"] == 16
+    assert g["layers"][2]["layers"][0]["activation"] == "none" and g["layers"][2]["activation"] == "gelu"
+    assert t["lr"] == 0.02
+    with pytest.raises(ValueError, match="al menos"):
+        Space(lr=False)
+    with pytest.raises(ValueError, match="lr_min"):
+        Space(lr_min=0.1, lr_max=0.01)
+
+
+def test_search_on_iris_finds_and_prunes(folders, tmp_path):
+    from mllab.jobs import nn_search
+
+    folder, meta, kind = folders["iris"]
+    cfg = nn_search.Config(graph=MLP, dataset="iris", n_trials=10, trial_epochs=12,
+                           train={"batch_size": 16},
+                           space={"lr": True, "lr_min": 1e-5, "lr_max": 0.3, "optimizers": ["sgd", "adam"]})
+    tel = Tel(("trials",), tmp_path / "metrics.jsonl")
+    summary = nn_search.run(cfg, "cpu", tel, tmp_path, {"dataset_dir": str(folder), "dataset_kind": kind, "meta": meta})
+    assert summary["complete"] + summary["pruned"] <= 10 and summary["complete"] >= 3
+    assert summary["accuracy"] > 0.8, summary
+    report = json.loads((tmp_path / "eval.json").read_text())
+    assert len(report["trials"]) == 10 and report["best_train"]["lr"] == summary["best_params"]["lr"]
+    assert set(report["importances"]) <= {"lr", "optimizer"}
+    lines = [json.loads(line) for line in (tmp_path / "metrics.jsonl").read_text().splitlines()]
+    assert [ln["step"] for ln in lines] == list(range(1, 11))
+    trials = [m for m in tel.messages("trials")]
+    assert trials and trials[-1]["data"]["best"] == summary["best_trial"]

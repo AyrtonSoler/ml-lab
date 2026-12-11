@@ -331,14 +331,18 @@ class Trainer:
 
     # -------------------------------------------------------------------------------------------- checkpoints
     def save(self, name: str, state=None) -> None:
-        self.torch.save(state or self.model.state_dict(), self.run_dir / f"{name}.pt")
+        if self.run_dir is not None:  # search trials keep no checkpoints
+            self.torch.save(state or self.model.state_dict(), self.run_dir / f"{name}.pt")
 
     def on_pause(self) -> None:
         self.save("last")
         self.tel.log("Checkpoint guardado (pausa)")
 
     # -------------------------------------------------------------------------------------------- loop
-    def fit(self, frame: Callable[[int, bool], None] | None = None) -> dict:
+    def fit(self, frame: Callable[[int, bool], None] | None = None,
+            on_epoch: Callable[[int, dict], bool] | None = None) -> dict:
+        """Train. `frame` draws live views; `on_epoch(epoch, val_metrics)` returning True ends training early
+        (used by the hyperparameter search to prune bad trials)."""
         torch, c, tel = self.torch, self.cfg, self.tel
         tel.on_pause = self.on_pause
         Xtr, Ytr = self.X["train"], self.Y["train"]
@@ -414,6 +418,9 @@ class Trainer:
                     stale = 0
                 else:
                     stale += 1
+                if on_epoch and on_epoch(epoch, ev):
+                    stopped_early = True
+                    break
                 if c.early_stopping and has_val and stale >= c.early_stopping:
                     tel.log(f"Early stopping: {stale} épocas sin mejorar la pérdida de validación "
                             f"(mejor: época {self.best['epoch']})")

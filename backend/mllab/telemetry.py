@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import json
+import math
 import queue
 import time
 from collections.abc import Callable
@@ -55,7 +56,9 @@ class Telemetry:
         self._put({"type": "log", "text": text})
 
     def metric(self, step: int, **values: float) -> None:
-        self._buf.append({"step": step, **{k: round(float(v), 7) for k, v in values.items()}})
+        # NaN/inf (a diverging network) are dropped: they are not valid JSON and would break the browser's parser.
+        clean = {k: round(float(v), 7) for k, v in values.items() if v is not None and math.isfinite(float(v))}
+        self._buf.append({"step": step, **clean})
         if time.monotonic() - self._last_flush >= FLUSH_SECONDS:
             self.flush()
 
