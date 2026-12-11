@@ -84,19 +84,23 @@ export function NetworkView({ weights, activations }: { weights: Weights | null;
 
 export function WeightHistograms({ weights }: { weights: Weights | null }) {
   if (!weights) return null
+  const n = weights.layers.length
   return (
-    <div className="hists">
+    <div className="hists wide">
       {weights.layers.map((l, i) => {
         const max = Math.max(...l.hist, 1)
         return (
-          <div key={i} className="hist">
-            <div className="hist-bars">
+          <figure key={i} className="hist">
+            <h4>{i === n - 1 ? 'Output layer' : `Layer ${i + 1}`} <span className="muted">{l.shape[1]} to {l.shape[0]} neurons</span></h4>
+            <div className="hist-bars tall">
               {l.hist.map((h, j) => <span key={j} style={{ height: `${(100 * h) / max}%` }} />)}
             </div>
-            <small>
-              layer {i + 1} · {l.shape[1]}→{l.shape[0]} · |W| {l.w_norm.toFixed(2)} · |∇| {l.grad_norm.toExponential(1)}
-            </small>
-          </div>
+            <div className="hist-range"><span>{l.min.toFixed(2)}</span><span>{l.max.toFixed(2)}</span></div>
+            <dl className="hist-facts">
+              <div><dt>Size of all weights</dt><dd>{l.w_norm.toFixed(2)}</dd></div>
+              <div><dt>Last gradient</dt><dd>{l.grad_norm.toExponential(1)}</dd></div>
+            </dl>
+          </figure>
         )
       })}
     </div>

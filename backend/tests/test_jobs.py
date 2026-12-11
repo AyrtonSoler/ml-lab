@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from mllab.telemetry import Telemetry
 
 from .conftest import ADMIN_PW, GUEST_PW, login, set_host_status
+from .test_security import _wait_done
 
 
 def test_telemetry_rate_limits_and_requires_subscription():
@@ -75,3 +76,13 @@ def test_guest_job_paused_when_owner_arrives_and_resumed_after(app_client: TestC
     assert status_eventually("running")
     app_client.post(f"/api/runs/{run_id}/control", json={"cmd": "stop"})
     assert status_eventually("stopped")
+
+
+def test_finished_2d_run_can_be_reopened(app_client: TestClient):
+    login(app_client, "owner", ADMIN_PW)
+    job = {"kind": "toy_mlp", "device": "cpu", "config": {"points": 90, "steps": 40, "hidden": [4]}}
+    run_id = app_client.post("/api/jobs", json=job).json()["run"]
+    assert _wait_done(app_client, run_id)["status"] == "done"
+    vis = app_client.get(f"/api/runs/{run_id}/report").json()["visuals"]
+    assert {"dataset", "boundary", "weights", "activations"} <= set(vis)
+    assert vis["boundary"]["step"] == 40 and len(vis["boundary"]["cls"]) == vis["boundary"]["size"] ** 2
