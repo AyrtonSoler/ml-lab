@@ -907,3 +907,22 @@ svg.gates { display: block; background: none; margin-top: 8px; }
 .game-scores .gs-bar i { display: block; width: 100%; background: var(--accent); border-radius: 4px; }
 .game-scores figcaption { font-size: 12px; color: var(--muted); }
 .population { height: 140px; gap: 2px; }
+
+/* Draw: canvas in the side panel, answer and explanation on the right */
+.bench-side canvas.draw { width: 100%; max-width: 280px; height: auto; aspect-ratio: 1; }
+.draw-tools { display: flex; align-items: center; gap: 14px; margin: 6px 0; }
+.probs { display: flex; flex-direction: column; gap: 4px; max-width: 640px; }
+.probs > div { grid-template-columns: 120px 1fr 64px; padding: 4px 8px; border-radius: 6px; }
+.probs > div.on { background: var(--selected); }
+.probs .name { font-size: 14px; }
+.probs .bar-track { height: 10px; background: var(--hover); border-radius: 3px; }
+.probs .bar { display: block; height: 100%; }
+.probs .pct { font-size: 13px; font-variant-numeric: tabular-nums; }
+.explain-maps { gap: 28px; justify-content: center; }
+.explain-maps figure { width: 200px; text-align: left; }
+.explain-maps figcaption { font-size: 13px; line-height: 1.4; margin-top: 8px; }
+.explain-maps figcaption b { display: block; color: var(--text); font-weight: 600; margin-bottom: 2px; }
+.layer-row { gap: 8px; margin: 12px 0; }
+.layer-row .layer-name { width: 150px; flex: none; font-size: 14px; display: flex; flex-direction: column; }
+.layer-row .layer-name .muted { font-size: 13px; }
+.strip { height: 56px; }

@@ -33,6 +33,7 @@ def test_explain_drawn_digit(app_client):
     assert sal.size == 64 and sal.max() == 255
     assert ex["gradcam"] and len(base64.b64decode(ex["gradcam"]["map"])) == 64
     assert ex["layers"][0]["kind"] == "maps" and ex["layers"][-1]["kind"] in ("maps", "vector")
+    assert [ly["type"] for ly in ex["layers"]] == [ly["type"] for ly in SMALL_CNN["layers"]]  # named for the UI
     # asking about another class works too; wrong sizes and other users are refused
     other = app_client.post(f"/api/runs/{run_id}/explain", json={"pixels": base64.b64encode(one.tobytes()).decode(),
                                                                  "target": 7}).json()

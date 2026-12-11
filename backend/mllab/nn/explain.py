@@ -73,7 +73,7 @@ def explain(model, meta: dict, pixels: np.ndarray, target: int | None = None, sm
         weights = g.mean((1, 2), keepdim=True)
         m = torch.relu((weights * a).sum(0))[None, None]
         m = torch.nn.functional.interpolate(m, size=(h, w), mode="bilinear", align_corners=False)[0, 0]
-        cam = {"map": _b64(_u8(m)), "layer": conv_i + 1, "hw": list(outs[conv_i].shape[-2:])}
+        cam = {"map": _b64(_u8(m)), "layer": conv_i + 1, "hw": list(outs[conv_i].shape[-2:])}  # layer counts from 1
 
     # SmoothGrad saliency: average |gradient| over noisy copies of the input
     noise = 0.15 * float(x.std()) or 0.15
@@ -81,17 +81,20 @@ def explain(model, meta: dict, pixels: np.ndarray, target: int | None = None, sm
     model(xs)[:, k].sum().backward()
     sal = xs.grad.abs().mean(0).amax(0)
 
+    types = [layer.get("type", "") for layer in meta["graph"].get("layers", [])]
     layers = []
     for i, o in enumerate(outs):
         o = o[0].detach()
         if o.dim() == 3:
             act = o.flatten(1).abs().mean(1)
             top = act.argsort(descending=True)[:8]
-            layers.append({"block": i + 1, "shape": list(o.shape), "kind": "maps", "hw": list(o.shape[1:]),
+            layers.append({"block": i + 1, "type": types[i] if i < len(types) else "", "shape": list(o.shape),
+                           "kind": "maps", "hw": list(o.shape[1:]),
                            "channels": top.tolist(), "maps": [_b64(_u8(o[j])) for j in top]})
         else:
             v = o.flatten()
-            layers.append({"block": i + 1, "shape": list(o.shape), "kind": "vector",
+            layers.append({"block": i + 1, "type": types[i] if i < len(types) else "", "shape": list(o.shape),
+                           "kind": "vector",
                            "values": [round(float(t), 3) for t in v[:128]], "active": float((v > 0).float().mean())})
     return {"probs": [round(float(p), 5) for p in probs], "classes": meta.get("classes"), "target": k,
             "saliency": _b64(_u8(sal)), "gradcam": cam, "layers": layers, "hw": [h, w], "channels": c}
