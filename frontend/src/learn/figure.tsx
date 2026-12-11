@@ -5,12 +5,14 @@ import { useTheme, type Theme } from '../theme'
 
 /** A canvas W×H in logical units that scales with its container and the screen's pixel density.
  *  `draw` runs on mount, on theme change and whenever `deps` change. */
-export function Plot({ w, h, draw, deps, label, onPointer }: {
+export function Plot({ w, h, draw, deps, label, onPointer, onLeave, className = 'plot' }: {
   w: number; h: number
   draw: (ctx: CanvasRenderingContext2D, t: Theme) => void
   deps: unknown[]
   label: string
   onPointer?: (x: number, y: number, kind: 'down' | 'move' | 'up') => void
+  onLeave?: () => void
+  className?: string
 }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const T = useTheme()
@@ -39,7 +41,7 @@ export function Plot({ w, h, draw, deps, label, onPointer }: {
     return [((e.clientX - r.left) / r.width) * w, ((e.clientY - r.top) / r.height) * h] as const
   }
   return (
-    <canvas ref={ref} role="img" aria-label={label} className="plot" style={{ aspectRatio: `${w} / ${h}` }}
+    <canvas ref={ref} role="img" aria-label={label} className={className} onPointerLeave={onLeave} style={{ aspectRatio: `${w} / ${h}` }}
       onPointerDown={onPointer && ((e) => { (e.target as Element).setPointerCapture(e.pointerId); onPointer(...pos(e), 'down') })}
       onPointerMove={onPointer && ((e) => onPointer(...pos(e), e.buttons ? 'move' : 'up'))}
       onPointerUp={onPointer && ((e) => onPointer(...pos(e), 'up'))} />

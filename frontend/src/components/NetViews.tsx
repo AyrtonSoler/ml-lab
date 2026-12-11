@@ -89,7 +89,7 @@ function MiniHist({ h, color }: { h: Hist | null; color: string }) {
   const max = Math.max(1, ...h.counts)
   return (
     <div>
-      <div className="hist-bars">
+      <div className="hist-bars tall">
         {h.counts.map((c, i) => <span key={i} style={{ height: `${(100 * c) / max}%`, background: color }} />)}
       </div>
       <div className="muted small spread"><span>{h.min.toPrecision(2)}</span><span>{h.max.toPrecision(2)}</span></div>
@@ -98,21 +98,21 @@ function MiniHist({ h, color }: { h: Hist | null; color: string }) {
 }
 
 export function GradientFlow({ stats }: { stats: LayersMsg | null }) {
-  if (!stats) return <p className="muted small">Per-layer stats show up once training starts.</p>
+  if (!stats) return <p className="card-sub">Per-layer statistics show up once training starts.</p>
   const vals = stats.layers.map((l) => l.g_norm).filter((v) => v > 0)
   const lo = Math.log10(Math.min(...vals, 1e-8)), hi = Math.log10(Math.max(...vals, 1e-8))
   const pos = (v: number) => v > 0 ? (Math.log10(v) - lo) / ((hi - lo) || 1) : 0
   return (
     <div className="gradflow">
+      <p className="card-sub">How strong the gradient is in each layer, on a log scale. If it shrinks a lot toward the input,
+        the gradient is vanishing. If it grows, it is exploding.</p>
       {stats.layers.map((l) => (
-        <div key={l.path} className="imp-row" title={`‖∇W‖ = ${l.g_norm.toExponential(2)} · ‖W‖ = ${l.w_norm.toFixed(2)} · update/weight = ${l.update_ratio.toExponential(1)}`}>
-          <span className="imp-name">{l.path}</span>
+        <div key={l.path} className="imp-row" title={`‖∇W‖ = ${l.g_norm.toExponential(2)}, ‖W‖ = ${l.w_norm.toFixed(2)}, update/weight = ${l.update_ratio.toExponential(1)}`}>
+          <span className="imp-name">{l.path === 'output' ? 'Output' : `Layer ${l.path}`}</span>
           <span className="imp-bar"><i style={{ width: `${8 + 92 * pos(l.g_norm)}%` }} /></span>
           <span className="imp-val">{l.g_norm.toExponential(1)}</span>
         </div>
       ))}
-      <p className="muted small">Gradient norm per layer, on a log scale. If it shrinks a lot toward the input, the gradient is vanishing;
-        if it grows, it is exploding. A healthy update/weight ratio is around 1e-3.</p>
     </div>
   )
 }
@@ -120,23 +120,24 @@ export function GradientFlow({ stats }: { stats: LayersMsg | null }) {
 export function LayerDetail({ stats, path }: { stats: LayersMsg | null; path: string | null }) {
   const l = stats?.layers.find((x) => x.path === path)
   const a = path ? stats?.activations[path] : undefined
-  if (!stats || !path) return <p className="muted small">Click a layer in the diagram.</p>
+  if (!stats || !path) return <p className="card-sub">Click a layer in the diagram above to see its weights, its gradients and how
+    many of its neurons are dead.</p>
   return (
     <div className="layer-detail">
       {l ? (
         <div className="grid2">
-          <div><h3>Weights {fmtShape(l.shape)}</h3><MiniHist h={l.w} color={col('c1')} /></div>
-          <div><h3>Gradients</h3><MiniHist h={l.g} color={col('c8')} /></div>
+          <div><h4>Weights <span className="muted">{fmtShape(l.shape)}</span></h4><MiniHist h={l.w} color={col('c1')} /></div>
+          <div><h4>Gradients</h4><MiniHist h={l.g} color={col('c8')} /></div>
         </div>
       ) : <p className="muted small">This layer has no weights.</p>}
-      <table className="metrics">
+      <table className="metrics wide">
         <tbody>
-          {l && <tr><td>‖W‖</td><td>{l.w_norm.toFixed(3)}</td></tr>}
-          {l && <tr><td>‖∇W‖</td><td>{l.g_norm.toExponential(2)}</td></tr>}
-          {l && <tr><td title="lr·‖∇W‖ / ‖W‖, how much the layer changes per step">update / weight</td><td>{l.update_ratio.toExponential(1)}</td></tr>}
-          {a && <tr><td title="Units (or channels) that stay at zero for every example in the batch">dead neurons</td><td>{(100 * a.dead).toFixed(1)} %</td></tr>}
-          {a?.saturated !== undefined && <tr><td title="Values on the flat part of tanh or sigmoid, where almost no gradient gets through">saturated</td><td>{(100 * a.saturated).toFixed(1)} %</td></tr>}
-          {a && <tr><td>mean activation ± std</td><td>{a.mean.toFixed(3)} ± {a.std.toFixed(3)}</td></tr>}
+          {l && <tr><td>Weight size ‖W‖</td><td>{l.w_norm.toFixed(3)}</td></tr>}
+          {l && <tr><td>Gradient size ‖∇W‖</td><td>{l.g_norm.toExponential(2)}</td></tr>}
+          {l && <tr><td title="lr·‖∇W‖ / ‖W‖, how much the layer changes per step">Update / weight (healthy near 1e-3)</td><td>{l.update_ratio.toExponential(1)}</td></tr>}
+          {a && <tr><td title="Units (or channels) that stay at zero for every example in the batch">Dead neurons</td><td>{(100 * a.dead).toFixed(1)} %</td></tr>}
+          {a?.saturated !== undefined && <tr><td title="Values on the flat part of tanh or sigmoid, where almost no gradient gets through">Saturated</td><td>{(100 * a.saturated).toFixed(1)} %</td></tr>}
+          {a && <tr><td>Mean activation ± std</td><td>{a.mean.toFixed(3)} ± {a.std.toFixed(3)}</td></tr>}
         </tbody>
       </table>
     </div>
@@ -200,7 +201,7 @@ export function SamplesView({ probe, samples }: { probe: ProbeMsg | null; sample
         const ok = pred !== undefined && pred === probe.labels[i]
         return (
           <figure key={i} className={pred === undefined ? '' : ok ? 'ok' : 'bad'}>
-            <Pixels b64={p} h={h} w={w} c={c} size={52} />
+            <Pixels b64={p} h={h} w={w} c={c} size={72} />
             <figcaption>
               {pred === undefined ? name(probe.labels[i]) : <>{name(pred)} <small>{Math.round(100 * (samples!.conf[i]))}%</small></>}
             </figcaption>
@@ -220,7 +221,7 @@ export function Mistakes({ m, classes }: { m: { shape: number[]; pixels: string[
       <div className="samples">
         {m.pixels.map((p, i) => (
           <figure key={i} className="bad" title={`actual: ${name(m.label[i])} · predicted: ${name(m.pred[i])} (${Math.round(100 * m.conf[i])} %)`}>
-            <Pixels b64={p} h={h} w={w} c={c} size={52} />
+            <Pixels b64={p} h={h} w={w} c={c} size={72} />
             <figcaption>{name(m.pred[i])} <small>≠ {name(m.label[i])}</small></figcaption>
           </figure>
         ))}

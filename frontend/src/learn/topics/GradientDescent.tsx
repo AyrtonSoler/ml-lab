@@ -1,10 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
 import { rgb, useTheme, type Theme } from '../../theme'
 import { Figure, Plot, axes, dot, fmt, scale } from '../figure'
+import { tr, useLearnLang } from '../lang'
 
 /* ------------------------------------------------------------------ the text */
 
 export function GradientDescent() {
+  return useLearnLang() === 'es' ? <TextEs /> : <TextEn />
+}
+
+function TextEn() {
   return (
     <>
       <p className="lead">
@@ -25,10 +30,7 @@ export function GradientDescent() {
         What it can compute cheaply is the slope at the point where it stands. A positive slope means the loss rises
         to the right, so <i>w</i> should move left. A negative slope means the opposite. That gives the update rule:
       </p>
-      <math display="block">
-        <mi>w</mi><mo>←</mo><mi>w</mi><mo>−</mo><mi>η</mi>
-        <mfrac><mrow><mi>d</mi><mi>L</mi></mrow><mrow><mi>d</mi><mi>w</mi></mrow></mfrac>
-      </math>
+      <UpdateRule />
       <p>
         <i>η</i> (eta) is the learning rate. It scales the slope into a step. On steep parts of the curve the steps
         are long, and near the bottom the slope flattens, so the steps get shorter without anyone telling them to.
@@ -71,26 +73,12 @@ export function GradientDescent() {
         With two numbers the curve becomes a surface. Here the model is a line, <i>ŷ</i> = <i>wx</i> + <i>b</i>, and
         the loss is the mean squared error over the points:
       </p>
-      <math display="block">
-        <mi>L</mi><mo>(</mo><mi>w</mi><mo>,</mo><mi>b</mi><mo>)</mo><mo>=</mo>
-        <mfrac><mn>1</mn><mi>n</mi></mfrac>
-        <munderover><mo>∑</mo><mrow><mi>i</mi><mo>=</mo><mn>1</mn></mrow><mi>n</mi></munderover>
-        <msup><mrow><mo>(</mo><mi>w</mi><msub><mi>x</mi><mi>i</mi></msub><mo>+</mo><mi>b</mi><mo>−</mo><msub><mi>y</mi><mi>i</mi></msub><mo>)</mo></mrow><mn>2</mn></msup>
-      </math>
+      <MseLoss />
       <p>
         The slope now has two parts. Each one says how fast the loss changes when you nudge only that number and
         hold the other still:
       </p>
-      <math display="block">
-        <mfrac><mrow><mo>∂</mo><mi>L</mi></mrow><mrow><mo>∂</mo><mi>w</mi></mrow></mfrac><mo>=</mo>
-        <mfrac><mn>2</mn><mi>n</mi></mfrac><mo>∑</mo>
-        <mo>(</mo><mi>w</mi><msub><mi>x</mi><mi>i</mi></msub><mo>+</mo><mi>b</mi><mo>−</mo><msub><mi>y</mi><mi>i</mi></msub><mo>)</mo>
-        <msub><mi>x</mi><mi>i</mi></msub>
-        <mspace width="2em" />
-        <mfrac><mrow><mo>∂</mo><mi>L</mi></mrow><mrow><mo>∂</mo><mi>b</mi></mrow></mfrac><mo>=</mo>
-        <mfrac><mn>2</mn><mi>n</mi></mfrac><mo>∑</mo>
-        <mo>(</mo><mi>w</mi><msub><mi>x</mi><mi>i</mi></msub><mo>+</mo><mi>b</mi><mo>−</mo><msub><mi>y</mi><mi>i</mi></msub><mo>)</mo>
-      </math>
+      <Partials />
       <p>
         Together the two parts form the <em>gradient</em>, an arrow that points uphill. Each step moves both numbers
         a little in the opposite direction, using the same rule as before.
@@ -134,6 +122,150 @@ export function GradientDescent() {
   )
 }
 
+function TextEs() {
+  return (
+    <>
+      <p className="lead">
+        Entrenar un modelo es encontrar números. Una recta tiene dos: la pendiente y la ordenada al origen. Una red
+        neuronal chica tiene miles. Los modelos lineales y todas las redes neuronales de este laboratorio encuentran sus
+        números con descenso de gradiente, y la idea es corta: ver en qué dirección baja el error, dar un paso pequeño
+        hacia allá y repetir.
+      </p>
+
+      <h2>Un solo número</h2>
+      <p>
+        Empieza con un modelo que tiene un solo número, <i>w</i>. Para cada valor de <i>w</i>, el modelo se equivoca un
+        poco con los datos de entrenamiento. Ese error es la <em>pérdida</em> (loss), y si la graficas contra <i>w</i>
+        obtienes una curva. El mejor <i>w</i> está en el fondo.
+      </p>
+      <p>
+        El modelo no puede ver la curva completa. Calcular la pérdida en todos lados sería probar cada <i>w</i> posible.
+        Lo que sí puede calcular rápido es la pendiente en el punto donde está. Si la pendiente es positiva, la pérdida
+        sube hacia la derecha, así que <i>w</i> debe moverse a la izquierda. Si es negativa, al revés. De ahí sale la
+        regla de actualización:
+      </p>
+      <UpdateRule />
+      <p>
+        <i>η</i> (eta) es la tasa de aprendizaje, o learning rate. Convierte la pendiente en un paso. En las partes
+        empinadas de la curva los pasos son largos, y cerca del fondo la pendiente se aplana, así que los pasos se acortan
+        solos.
+      </p>
+
+      <DescentFigure />
+
+      <h2>La tasa de aprendizaje</h2>
+      <p>
+        Es el ajuste que más vas a mover, así que prueba varios valores en el tazón de arriba.
+      </p>
+      <ul>
+        <li>Cerca de 0.1 los pasos son diminutos y el punto avanza despacio hacia el fondo.</li>
+        <li>En 2 llega al fondo de un solo paso. Eso solo pasa en un tazón perfecto como este.</li>
+        <li>Entre 2 y 4 se pasa de largo, cae del otro lado y rebota de un lado a otro, cada vez un poco menos.</li>
+        <li>Arriba de 4 cada rebote es más grande que el anterior y <i>w</i> se sale de la gráfica. Una curva de pérdida
+          que se dispara y termina en NaN es esto, visto desde afuera.</li>
+      </ul>
+      <p>
+        Las curvas de pérdida reales no son tazones, y nadie puede calcular la mejor tasa de antemano. Lo normal es probar
+        valores separados por un factor de 3 a 10, como 0.001, 0.003 y 0.01, y quedarte con el que baja la pérdida de
+        entrenamiento más rápido sin brincar.
+      </p>
+
+      <h2>Más de un valle</h2>
+      <p>
+        Cambia la figura a <b>Dos valles</b> y empieza en la mitad derecha. El descenso de gradiente se queda en el valle
+        de la derecha aunque el de la izquierda es más profundo. Solo conoce la pendiente donde está parado, así que no
+        tiene forma de saber que existe un valle mejor.
+      </p>
+      <p>
+        En redes neuronales grandes esto importa menos de lo que parece. Su pérdida tiene millones de dimensiones, y en
+        la práctica los puntos bajos a los que llega el entrenamiento suelen funcionar casi igual de bien. En modelos
+        chicos sí importa, y por eso dos corridas que solo cambian la semilla aleatoria pueden terminar con resultados
+        distintos.
+      </p>
+
+      <h2>Dos números: ajustar una recta</h2>
+      <p>
+        Con dos números la curva se vuelve una superficie. Aquí el modelo es una recta, <i>ŷ</i> = <i>wx</i> + <i>b</i>,
+        y la pérdida es el error cuadrático medio sobre los puntos:
+      </p>
+      <MseLoss />
+      <p>
+        Ahora la pendiente tiene dos partes. Cada una dice qué tan rápido cambia la pérdida si mueves solo ese número y
+        dejas el otro quieto:
+      </p>
+      <Partials />
+      <p>
+        Juntas, las dos partes forman el <em>gradiente</em>, una flecha que apunta cuesta arriba. Cada paso mueve los dos
+        números un poco en la dirección contraria, con la misma regla de antes.
+      </p>
+
+      <LineFitFigure />
+
+      <p>
+        El valle de la derecha es largo y angosto. A lo largo del fondo la pérdida casi no cambia, así que ahí los pasos
+        son cortos y se avanza lento. De pared a pared, en cambio, es muy empinado. Sube la tasa de aprendizaje y el
+        camino empieza a zigzaguear entre las paredes; súbela más y se sale, aunque a lo largo del fondo seguía avanzando
+        a paso de tortuga. Un valle más redondo permitiría una tasa mayor en todas direcciones. La forma usual de
+        conseguirlo es escalar las entradas para que cada variable cubra un rango parecido.
+      </p>
+
+      <h2>Unos cuantos puntos a la vez</h2>
+      <p>
+        El gradiente de arriba usa todos los puntos de entrenamiento, así que cada paso cuesta una pasada completa por los
+        datos. Con 60,000 imágenes eso es lento. El descenso de gradiente por <em>mini-lotes</em> (mini-batch) estima el
+        gradiente con un lote pequeño al azar, normalmente de 32 a 256 ejemplos, y da un paso después de cada lote.
+      </p>
+      <p>
+        La estimación tiene ruido, así que el camino tiembla. Pon la figura en 4 puntos por paso para verlo. Casi siempre
+        vale la pena: con el mismo cómputo das muchos más pasos. Cerca del fondo, el ruido hace que los números se muevan
+        dentro de una zona pequeña en vez de quedarse en un punto, y bajar la tasa de aprendizaje al final del
+        entrenamiento achica esa zona.
+      </p>
+      <p>
+        A este método se le llama descenso de gradiente estocástico, o SGD. En sentido estricto el nombre se refiere a
+        lotes de un solo ejemplo, pero se usa para cualquier tamaño de lote.
+      </p>
+
+      <h2>En el laboratorio</h2>
+      <p>
+        En <a href="#/experiment/classic">Classic ML</a>, la regresión lineal con el solver en <code>gd</code> corre
+        exactamente este algoritmo sobre tus datos y grafica la pérdida después de cada época. Las redes neuronales usan
+        la misma actualización. Lo que cambia es cómo se calcula el gradiente, que es el tema de Retropropagación, y los
+        optimizadores como Adam, que eligen un tamaño de paso distinto para cada número.
+      </p>
+    </>
+  )
+}
+
+/* ---------------------------------------------------------------- equations (both languages) */
+
+const UpdateRule = () => (
+  <math display="block">
+    <mi>w</mi><mo>←</mo><mi>w</mi><mo>−</mo><mi>η</mi>
+    <mfrac><mrow><mi>d</mi><mi>L</mi></mrow><mrow><mi>d</mi><mi>w</mi></mrow></mfrac>
+  </math>
+)
+const MseLoss = () => (
+  <math display="block">
+    <mi>L</mi><mo>(</mo><mi>w</mi><mo>,</mo><mi>b</mi><mo>)</mo><mo>=</mo>
+    <mfrac><mn>1</mn><mi>n</mi></mfrac>
+    <munderover><mo>∑</mo><mrow><mi>i</mi><mo>=</mo><mn>1</mn></mrow><mi>n</mi></munderover>
+    <msup><mrow><mo>(</mo><mi>w</mi><msub><mi>x</mi><mi>i</mi></msub><mo>+</mo><mi>b</mi><mo>−</mo><msub><mi>y</mi><mi>i</mi></msub><mo>)</mo></mrow><mn>2</mn></msup>
+  </math>
+)
+const Partials = () => (
+  <math display="block">
+    <mfrac><mrow><mo>∂</mo><mi>L</mi></mrow><mrow><mo>∂</mo><mi>w</mi></mrow></mfrac><mo>=</mo>
+    <mfrac><mn>2</mn><mi>n</mi></mfrac><mo>∑</mo>
+    <mo>(</mo><mi>w</mi><msub><mi>x</mi><mi>i</mi></msub><mo>+</mo><mi>b</mi><mo>−</mo><msub><mi>y</mi><mi>i</mi></msub><mo>)</mo>
+    <msub><mi>x</mi><mi>i</mi></msub>
+    <mspace width="2em" />
+    <mfrac><mrow><mo>∂</mo><mi>L</mi></mrow><mrow><mo>∂</mo><mi>b</mi></mrow></mfrac><mo>=</mo>
+    <mfrac><mn>2</mn><mi>n</mi></mfrac><mo>∑</mo>
+    <mo>(</mo><mi>w</mi><msub><mi>x</mi><mi>i</mi></msub><mo>+</mo><mi>b</mi><mo>−</mo><msub><mi>y</mi><mi>i</mi></msub><mo>)</mo>
+  </math>
+)
+
 /* ------------------------------------------------------------ figure 1: 1-D */
 
 type Shape = 'bowl' | 'two'
@@ -161,6 +293,8 @@ function LogSlider({ label, value, lo, hi, onChange, digits = 3 }: {
 }
 
 function DescentFigure() {
+  const lang = useLearnLang()
+  const t_ = (en: string, es: string) => tr(lang, en, es)
   const [shape, setShape] = useState<Shape>('bowl')
   const [lr, setLr] = useState(0.5)
   const [path, setPath] = useState<number[]>([SHAPES.bowl.start])
@@ -193,7 +327,7 @@ function DescentFigure() {
   const pickShape = (s: Shape) => { setShape(s); setLr(s === 'bowl' ? 0.5 : 0.1); setRunning(false); setPath([SHAPES[s].start]) }
 
   const draw = (ctx: CanvasRenderingContext2D, t: Theme) => {
-    const { sx, sy } = axes(ctx, t, BOX1, W_RANGE, L_RANGE, 'w', 'loss')
+    const { sx, sy } = axes(ctx, t, BOX1, W_RANGE, L_RANGE, 'w', t_('loss', 'pérdida'))
     ctx.save()
     ctx.beginPath(); ctx.rect(BOX1.x0, BOX1.y0, BOX1.x1 - BOX1.x0, BOX1.y1 - BOX1.y0); ctx.clip()
     // the curve
@@ -234,27 +368,31 @@ function DescentFigure() {
 
   const sx = scale(W_RANGE[0], W_RANGE[1], BOX1.x0, BOX1.x1)
   return (
-    <Figure caption={<>Click the plot to choose where to start, then press <b>Step</b> a few times. The dashed line is
-      the slope at the current point, and the arrow on the bottom shows where the next step will land.</>}>
+    <Figure caption={lang === 'es'
+      ? <>Haz clic en la gráfica para elegir dónde empezar y luego presiona <b>Paso</b> unas cuantas veces. La línea
+        punteada es la pendiente en el punto actual, y la flecha de abajo muestra dónde va a caer el siguiente paso.</>
+      : <>Click the plot to choose where to start, then press <b>Step</b> a few times. The dashed line is
+        the slope at the current point, and the arrow on the bottom shows where the next step will land.</>}>
       <div className="lfig-controls">
-        <div className="seg" role="group" aria-label="Loss shape">
-          <button className={shape === 'bowl' ? 'on' : ''} onClick={() => pickShape('bowl')}>Bowl</button>
-          <button className={shape === 'two' ? 'on' : ''} onClick={() => pickShape('two')}>Two valleys</button>
+        <div className="seg" role="group" aria-label={t_('Loss shape', 'Forma de la pérdida')}>
+          <button className={shape === 'bowl' ? 'on' : ''} onClick={() => pickShape('bowl')}>{t_('Bowl', 'Tazón')}</button>
+          <button className={shape === 'two' ? 'on' : ''} onClick={() => pickShape('two')}>{t_('Two valleys', 'Dos valles')}</button>
         </div>
-        <LogSlider label="Learning rate η" value={lr} lo={0.02} hi={4.6} onChange={setLr} />
+        <LogSlider label={t_('Learning rate η', 'Tasa de aprendizaje η')} value={lr} lo={0.02} hi={4.6} onChange={setLr} />
       </div>
-      <Plot w={640} h={286} draw={draw} deps={[path, shape, lr]} label="A loss curve and the steps gradient descent takes on it"
+      <Plot w={640} h={286} draw={draw} deps={[path, shape, lr, lang]} label={t_('A loss curve and the steps gradient descent takes on it', 'Una curva de pérdida y los pasos que da el descenso de gradiente sobre ella')}
         onPointer={(x, _y, kind) => {
           if (kind === 'down' && x >= BOX1.x0 && x <= BOX1.x1) restart(+sx.inv(x).toFixed(2))
         }} />
       <div className="lfig-controls">
-        <button className="ghost" onClick={step} disabled={running || gone}>Step</button>
-        <button onClick={() => setRunning((r) => !r)} disabled={gone}>{running ? 'Pause' : 'Run'}</button>
-        <button className="ghost" onClick={() => restart(path[0])}>Reset</button>
+        <button className="ghost" onClick={step} disabled={running || gone}>{t_('Step', 'Paso')}</button>
+        <button onClick={() => setRunning((r) => !r)} disabled={gone}>{running ? t_('Pause', 'Pausa') : t_('Run', 'Correr')}</button>
+        <button className="ghost" onClick={() => restart(path[0])}>{t_('Reset', 'Reiniciar')}</button>
         <span className="stat-line">
           {gone
-            ? 'Each step was bigger than the last, and w left the plot. Lower the learning rate and press Reset.'
-            : <>step {path.length - 1} · w = {fmt(w)} · slope = {fmt(df(w))} · loss = {fmt(f(w), 3)}</>}
+            ? t_('Each step was bigger than the last, and w left the plot. Lower the learning rate and press Reset.',
+              'Cada paso fue más grande que el anterior y w se salió de la gráfica. Baja la tasa de aprendizaje y presiona Reiniciar.')
+            : <>{t_('step', 'paso')} {path.length - 1} · w = {fmt(w)} · {t_('slope', 'pendiente')} = {fmt(df(w))} · {t_('loss', 'pérdida')} = {fmt(f(w), 3)}</>}
         </span>
       </div>
     </Figure>
@@ -338,6 +476,8 @@ function useLossImage(t: Theme) {
 }
 
 function LineFitFigure() {
+  const lang = useLearnLang()
+  const t_ = (en: string, es: string) => tr(lang, en, es)
   const [lr, setLr] = useState(0.03)
   const [batch, setBatch] = useState<0 | 4>(0)
   const [path, setPath] = useState<[number, number][]>([START])
@@ -384,27 +524,31 @@ function LineFitFigure() {
   }
 
   return (
-    <Figure wide caption={<>Left, the points and the current line. Right, the loss for every pair (<i>w</i>, <i>b</i>):
-      the stronger the color, the lower the loss. The cross marks the best line. Click on the right to start from another line.</>}>
+    <Figure wide caption={lang === 'es'
+      ? <>A la izquierda, los puntos y la recta actual. A la derecha, la pérdida para cada par (<i>w</i>, <i>b</i>): entre
+        más intenso el color, menor la pérdida. La cruz marca la mejor recta. Haz clic a la derecha para empezar desde otra recta.</>
+      : <>Left, the points and the current line. Right, the loss for every pair (<i>w</i>, <i>b</i>):
+        the stronger the color, the lower the loss. The cross marks the best line. Click on the right to start from another line.</>}>
       <div className="lfig-controls">
-        <LogSlider label="Learning rate η" value={lr} lo={0.003} hi={0.2} onChange={setLr} />
-        <div className="seg" role="group" aria-label="Points per step">
-          <button className={batch === 0 ? 'on' : ''} onClick={() => setBatch(0)}>All points</button>
-          <button className={batch === 4 ? 'on' : ''} onClick={() => setBatch(4)}>4 points per step</button>
+        <LogSlider label={t_('Learning rate η', 'Tasa de aprendizaje η')} value={lr} lo={0.003} hi={0.2} onChange={setLr} />
+        <div className="seg" role="group" aria-label={t_('Points per step', 'Puntos por paso')}>
+          <button className={batch === 0 ? 'on' : ''} onClick={() => setBatch(0)}>{t_('All points', 'Todos los puntos')}</button>
+          <button className={batch === 4 ? 'on' : ''} onClick={() => setBatch(4)}>{t_('4 points per step', '4 puntos por paso')}</button>
         </div>
       </div>
       <div className="lfig-row">
-        <Plot w={324} h={270} draw={drawData} deps={[w, b, gone]} label="Data points and the line the model draws through them" />
+        <Plot w={324} h={270} draw={drawData} deps={[w, b, gone]} label={t_('Data points and the line the model draws through them', 'Los puntos y la recta que el modelo traza entre ellos')} />
         <LossPlane path={path} gone={gone} onPick={restart} />
       </div>
       <div className="lfig-controls">
-        <button className="ghost" onClick={step} disabled={running || gone}>Step</button>
-        <button onClick={() => setRunning((r) => !r)} disabled={gone}>{running ? 'Pause' : 'Run'}</button>
-        <button className="ghost" onClick={() => restart(path[0])}>Reset</button>
+        <button className="ghost" onClick={step} disabled={running || gone}>{t_('Step', 'Paso')}</button>
+        <button onClick={() => setRunning((r) => !r)} disabled={gone}>{running ? t_('Pause', 'Pausa') : t_('Run', 'Correr')}</button>
+        <button className="ghost" onClick={() => restart(path[0])}>{t_('Reset', 'Reiniciar')}</button>
         <span className="stat-line">
           {gone
-            ? 'The steps grew until the numbers blew up. Lower the learning rate and press Reset.'
-            : <>step {path.length - 1} · w = {fmt(w)} · b = {fmt(b)} · loss = {fmt(mse(w, b), 3)}</>}
+            ? t_('The steps grew until the numbers blew up. Lower the learning rate and press Reset.',
+              'Los pasos crecieron hasta que los números se dispararon. Baja la tasa de aprendizaje y presiona Reiniciar.')
+            : <>{t_('step', 'paso')} {path.length - 1} · w = {fmt(w)} · b = {fmt(b)} · {t_('loss', 'pérdida')} = {fmt(mse(w, b), 3)}</>}
         </span>
       </div>
     </Figure>
@@ -412,13 +556,14 @@ function LineFitFigure() {
 }
 
 function LossPlane({ path, gone, onPick }: { path: [number, number][]; gone: boolean; onPick: (p: [number, number]) => void }) {
+  const lang = useLearnLang()
   const img = useLossImage(useTheme())
   const sx = scale(WR[0], WR[1], BOX2.x0, BOX2.x1), sy = scale(BR[0], BR[1], BOX2.y1, BOX2.y0)
 
   const draw = (ctx: CanvasRenderingContext2D, t: Theme) => {
     ctx.imageSmoothingEnabled = false
     ctx.drawImage(img, BOX2.x0, BOX2.y0, BOX2.x1 - BOX2.x0, BOX2.y1 - BOX2.y0)
-    axes(ctx, t, BOX2, WR, BR, 'w (slope)', 'b (intercept)')
+    axes(ctx, t, BOX2, WR, BR, tr(lang, 'w (slope)', 'w (pendiente)'), tr(lang, 'b (intercept)', 'b (ordenada)'))
     ctx.save()
     ctx.beginPath(); ctx.rect(BOX2.x0, BOX2.y0, BOX2.x1 - BOX2.x0, BOX2.y1 - BOX2.y0); ctx.clip()
     // the best (w, b)
@@ -437,7 +582,7 @@ function LossPlane({ path, gone, onPick }: { path: [number, number][]; gone: boo
   }
 
   return (
-    <Plot w={324} h={270} draw={draw} deps={[path, gone, img]} label="The loss over every slope and intercept, with the path gradient descent takes"
+    <Plot w={324} h={270} draw={draw} deps={[path, gone, img, lang]} label={tr(lang, 'The loss over every slope and intercept, with the path gradient descent takes', 'La pérdida para cada pendiente y ordenada, con el camino que sigue el descenso de gradiente')}
       onPointer={(x, y, kind) => {
         if (kind !== 'down' || x < BOX2.x0 || x > BOX2.x1 || y < BOX2.y0 || y > BOX2.y1) return
         onPick([+sx.inv(x).toFixed(2), +sy.inv(y).toFixed(2)])

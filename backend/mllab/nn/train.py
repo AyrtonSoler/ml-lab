@@ -23,6 +23,8 @@ from ..telemetry import StopJob, Telemetry
 from .data import NNData
 
 SATURATING = {"tanh", "sigmoid"}
+GRAPH_UNITS = 16  # neurons per layer sent for the node diagram; the rest of each layer is only counted
+GRAPH_MAX_INPUT = 64  # wider inputs (images, big tables) do not fit a node diagram
 
 
 class TrainCfg(BaseModel):
@@ -114,10 +116,12 @@ class Trainer:
                     if name.startswith("body."):
                         path += "." + str(int(name.split(".")[1]) + 1)
                     elif name.startswith("skip"):
-                        path += " atajo"
+                        path += " skip"
                     self.param_layers.append((path, m))
         self.param_layers.append(("output", self.model.head))
         self.first_conv = next((m for _, m in self.param_layers if isinstance(m, torch.nn.Conv2d)), None)
+        self._graph = self._graph_layers()
+        self._units: dict[int, object] = {}
 
         # ---- forward hooks on top-level blocks: cheap stats captured only when requested
         self._capture = False
@@ -186,6 +190,8 @@ class Trainer:
                     hi, lo = (0.99, -0.99) if act == "tanh" else (0.99, 0.01)
                     st["saturated"] = ((a >= hi) | (a <= lo)).float().mean()
                 self._stats[i] = st
+                if a.dim() == 2 and self._graph is not None:
+                    self._units[i] = a.abs().mean(0)[:GRAPH_UNITS]
             if self._inspect_idx == i:
                 self._inspected = out.detach()
             _ = torch
@@ -271,6 +277,43 @@ class Trainer:
         acts = {str(i + 1): {k: float(v) for k, v in st.items()} for i, st in self._stats.items()}
         return {"step": self.step, "epoch": self.epoch, "layers": layers, "activations": acts}
 
+    def _graph_layers(self) -> list | None:
+        """The dense layers in order, when the whole network is a plain chain of them small enough to draw."""
+        torch = self.torch
+        if self.data.kind == "image":
+            return None
+        layers = self.param_layers
+        if any(not isinstance(m, torch.nn.Linear) or "." in p or " " in p for p, m in layers):
+            return None
+        if layers[0][1].in_features > GRAPH_MAX_INPUT:
+            return None
+        if any(b.in_features != a.out_features for (_, a), (_, b) in zip(layers, layers[1:], strict=False)):
+            return None
+        return layers
+
+    def _graph_payload(self) -> dict:
+        k = GRAPH_UNITS
+        first = self._graph[0][1]
+        sizes = [first.in_features] + [m.out_features for _, m in self._graph]
+        layers = [{"path": p, "w": np.round(m.weight.detach()[:k, :k].float().cpu().numpy(), 4).tolist()}
+                  for p, m in self._graph]
+        units = {str(i + 1): np.round(t.float().cpu().numpy(), 4).tolist() for i, t in self._units.items()}
+        outputs = self.data.classes if self.classification else ["prediction"]
+        return {"step": self.step, "sizes": sizes, "shown": k, "layers": layers, "units": units,
+                "inputs": self.data.feature_names[:k], "outputs": (outputs or [])[:k]}
+
+    def send_final_views(self) -> None:
+        """Layer stats and the node diagram for the finished model, so a run opened later still has them."""
+        x, _y = self._probe()
+        self.model.eval()
+        self._capture = True
+        with self.torch.no_grad():
+            self.model(self._prep(x, train=False))
+        self._capture = False
+        self.tel.send("layers", self._layers_payload())
+        if self._graph is not None:
+            self.tel.send("graph", self._graph_payload())
+
     def _probe(self) -> tuple:
         if not hasattr(self, "_probe_idx"):
             split = "val" if "val" in self.X else "train"
@@ -336,7 +379,7 @@ class Trainer:
 
     def on_pause(self) -> None:
         self.save("last")
-        self.tel.log("Checkpoint guardado (pausa)")
+        self.tel.log("Checkpoint saved (paused)")
 
     # -------------------------------------------------------------------------------------------- loop
     def fit(self, frame: Callable[[int, bool], None] | None = None,
@@ -382,6 +425,8 @@ class Trainer:
                         torch.nn.utils.clip_grad_norm_(self.model.parameters(), c.grad_clip)
                     if want_layers:
                         tel.send("layers", self._layers_payload())
+                        if self._graph is not None:
+                            tel.send("graph", self._graph_payload())
                     self.opt.step()
                     if self.sched_per_step:
                         self.sched.step()

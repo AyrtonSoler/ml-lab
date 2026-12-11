@@ -15,18 +15,22 @@ const METRIC_NAMES: Record<string, string> = {
 export function EvalReport({ report }: { report: Report }) {
   return (
     <div className="eval">
-      <p className="muted small">
-        {report.algo_name} · {report.features} features · rows{' '}
-        {ORDER.filter((k) => report.rows?.[k]).map((k) => `${SPLIT_NAMES[k]}: ${report.rows[k]}`).join(', ')} · {report.seconds} s
-      </p>
+      <dl className="facts">
+        <div><dt>Model</dt><dd>{report.algo_name}</dd></div>
+        <div><dt>Features</dt><dd>{report.features}</dd></div>
+        {ORDER.filter((k) => report.rows?.[k]).map((k) => (
+          <div key={k}><dt>{SPLIT_NAMES[k]} rows</dt><dd>{report.rows[k]}</dd></div>
+        ))}
+        <div><dt>Time</dt><dd>{report.seconds} s</dd></div>
+      </dl>
       {report.splits && <SplitTable report={report} />}
       <div className="eval-grid">
         {report.confusion && <Confusion matrix={report.confusion} classes={report.classes} split={report.eval_split} />}
-        {report.roc?.length > 0 && <Curves title="ROC curve" items={report.roc.map((r: any) => ({
-          cls: r.class, x: r.fpr, y: r.tpr, label: `AUC ${r.auc}`,
+        {report.roc?.length > 0 && <Curves title="ROC curve" metric="AUC" items={report.roc.map((r: any) => ({
+          cls: r.class, x: r.fpr, y: r.tpr, value: r.auc,
         }))} xLabel="false positive rate" yLabel="true positive rate" diagonal classes={report.classes} />}
-        {report.pr?.length > 0 && <Curves title="Precision–recall" items={report.pr.map((r: any) => ({
-          cls: r.class, x: r.recall, y: r.precision, label: `AP ${r.ap}`,
+        {report.pr?.length > 0 && <Curves title="Precision–recall curve" metric="AP" items={report.pr.map((r: any) => ({
+          cls: r.class, x: r.recall, y: r.precision, value: r.ap,
         }))} xLabel="recall" yLabel="precision" classes={report.classes} />}
         {report.residuals && <Residuals r={report.residuals} split={report.eval_split} />}
         {report.residual_hist && <Hist title="Residuals (actual − predicted)" h={report.residual_hist} />}
@@ -42,8 +46,8 @@ function SplitTable({ report }: { report: Report }) {
   const splits = ORDER.filter((s) => s in report.splits)
   const metrics = Object.keys(report.splits[splits[0]] ?? {})
   return (
-    <table className="metrics">
-      <thead><tr><th />{splits.map((s) => <th key={s}>{SPLIT_NAMES[s] ?? s}</th>)}</tr></thead>
+    <table className="metrics wide split-table">
+      <thead><tr><th />{splits.map((s) => <th key={s} className={s === report.eval_split ? 'hl' : ''}>{SPLIT_NAMES[s] ?? s}</th>)}</tr></thead>
       <tbody>
         {metrics.map((m) => (
           <tr key={m}>
@@ -60,23 +64,27 @@ function Confusion({ matrix, classes, split }: { matrix: number[][]; classes: st
   const max = Math.max(1, ...matrix.flat())
   const names = classes ?? matrix.map((_, i) => String(i))
   const big = names.length > 12
+  const label = (c: string) => (c.length > 16 ? `${c.slice(0, 15)}…` : c)
   return (
     <div className="card">
-      <h3>Confusion matrix · {SPLIT_NAMES[split] ?? split}</h3>
+      <h3 className="card-title">Confusion matrix <span className="muted">{SPLIT_NAMES[split] ?? split} set</span></h3>
       <div className="confusion-wrap">
         <table className={`confusion${big ? ' compact' : ''}`}>
           <thead>
-            <tr><th className="corner">actual ↓ / predicted →</th>{names.map((c) => <th key={c} title={c}>{abbr(c)}</th>)}</tr>
+            <tr><th colSpan={2} /><th colSpan={names.length} className="axis-title">Predicted</th></tr>
+            <tr><th colSpan={2} />{names.map((c) => <th key={c} title={c} className="col-name">{label(c)}</th>)}</tr>
           </thead>
           <tbody>
             {matrix.map((row, i) => (
               <tr key={i}>
-                <th title={names[i]}>{abbr(names[i])}</th>
+                {i === 0 && <th rowSpan={names.length} className="axis-title side"><span>Actual</span></th>}
+                <th title={names[i]} className="row-name">{label(names[i])}</th>
                 {row.map((v, j) => {
                   const t = v / max
                   const ok = i === j
                   return (
-                    <td key={j} style={{ background: ok ? colA(3, 0.12 + 0.75 * t) : v ? colA(8, 0.12 + 0.75 * t) : 'transparent' }}>
+                    <td key={j} title={`actual ${names[i]}, predicted ${names[j]}: ${v}`}
+                      style={{ background: ok ? colA(3, 0.12 + 0.75 * t) : v ? colA(8, 0.12 + 0.75 * t) : 'transparent' }}>
                       {v || ''}
                     </td>
                   )
@@ -86,40 +94,52 @@ function Confusion({ matrix, classes, split }: { matrix: number[][]; classes: st
           </tbody>
         </table>
       </div>
-      <p className="muted small">The diagonal counts correct answers. Everything else shows which class was mistaken for which.</p>
+      <p className="card-sub">The diagonal counts correct answers. Any other cell shows which class was mistaken for which.</p>
     </div>
   )
 }
 
-const CW = 260, CH = 220, PAD = 34
+const CW = 360, CH = 300, PL = 46, PB = 40, PT = 10, PR = 12
 
-function Curves({ title, items, xLabel, yLabel, diagonal, classes }: {
-  title: string; items: { cls: number; x: number[]; y: number[]; label: string }[]
-  xLabel: string; yLabel: string; diagonal?: boolean; classes: string[] | null
+function Curves({ title, items, xLabel, yLabel, diagonal, classes, metric }: {
+  title: string; items: { cls: number; x: number[]; y: number[]; value: number }[]
+  xLabel: string; yLabel: string; diagonal?: boolean; classes: string[] | null; metric: string
 }) {
-  const px = (x: number) => PAD + x * (CW - PAD - 8)
-  const py = (y: number) => CH - PAD - y * (CH - PAD - 8)
+  const px = (x: number) => PL + x * (CW - PL - PR)
+  const py = (y: number) => CH - PB - y * (CH - PB - PT)
+  const ticks = [0, 0.5, 1]
   return (
     <div className="card">
-      <h3>{title}</h3>
-      <svg width={CW} height={CH}>
-        <rect x={PAD} y={8} width={CW - PAD - 8} height={CH - PAD - 8} fill={col('canvas')} stroke={col('grid')} />
+      <h3 className="card-title">{title}</h3>
+      <svg viewBox={`0 0 ${CW} ${CH}`} className="curve-svg" role="img" aria-label={title}>
+        <rect x={PL} y={PT} width={CW - PL - PR} height={CH - PB - PT} fill={col('canvas')} />
+        {ticks.map((t) => (
+          <g key={t}>
+            <line x1={px(t)} x2={px(t)} y1={PT} y2={CH - PB} stroke={col('grid')} />
+            <line x1={PL} x2={CW - PR} y1={py(t)} y2={py(t)} stroke={col('grid')} />
+            <text x={px(t)} y={CH - PB + 16} textAnchor="middle" className="axis">{t}</text>
+            <text x={PL - 8} y={py(t) + 4} textAnchor="end" className="axis">{t}</text>
+          </g>
+        ))}
         {diagonal && <line x1={px(0)} y1={py(0)} x2={px(1)} y2={py(1)} stroke={col('axis')} strokeDasharray="4 4" />}
         {items.map((it) => (
-          <polyline key={it.cls} fill="none" stroke={rgb(classColor(it.cls))} strokeWidth={1.8}
+          <polyline key={it.cls} fill="none" stroke={rgb(classColor(it.cls))} strokeWidth={2}
             points={it.x.map((x, i) => `${px(x)},${py(it.y[i])}`).join(' ')} />
         ))}
-        <text x={CW / 2 + PAD / 2} y={CH - 6} textAnchor="middle" className="axis">{xLabel}</text>
-        <text x={10} y={CH / 2 - PAD / 2} textAnchor="middle" className="axis" transform={`rotate(-90 10 ${CH / 2 - PAD / 2})`}>{yLabel}</text>
-        <text x={PAD - 4} y={py(0) + 4} textAnchor="end" className="axis">0</text>
-        <text x={PAD - 4} y={py(1) + 4} textAnchor="end" className="axis">1</text>
+        <text x={(PL + CW - PR) / 2} y={CH - 6} textAnchor="middle" className="axis-label">{xLabel}</text>
+        <text x={14} y={(PT + CH - PB) / 2} textAnchor="middle" className="axis-label"
+          transform={`rotate(-90 14 ${(PT + CH - PB) / 2})`}>{yLabel}</text>
       </svg>
-      <div className="legend">
-        {items.map((it) => (
-          <span key={it.cls}><i style={{ background: rgb(classColor(it.cls)) }} />
-            {items.length > 1 ? `${classes?.[it.cls] ?? it.cls}: ` : ''}{it.label}</span>
-        ))}
-      </div>
+      <table className="curve-key">
+        <tbody>
+          {items.map((it) => (
+            <tr key={it.cls}>
+              <td><i style={{ background: rgb(classColor(it.cls)) }} />{classes?.[it.cls] ?? `class ${it.cls}`}</td>
+              <td>{metric} {fmt(it.value)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   )
 }
@@ -272,8 +292,6 @@ function Component({ c, i }: { c: { shape: number[]; pixels: number[] }; i: numb
     </figure>
   )
 }
-
-const abbr = (s: string) => (s.length > 8 ? `${s.slice(0, 7)}…` : s)
 
 function fmt(v: unknown): string {
   if (typeof v !== 'number' || !Number.isFinite(v)) return v === null || v === undefined ? '—' : String(v)

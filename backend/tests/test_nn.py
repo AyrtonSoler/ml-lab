@@ -276,3 +276,20 @@ def test_search_on_iris_finds_and_prunes(folders, tmp_path):
     assert [ln["step"] for ln in lines] == list(range(1, 11))
     trials = [m for m in tel.messages("trials")]
     assert trials and trials[-1]["data"]["best"] == summary["best_trial"]
+
+
+def test_node_diagram_for_dense_nets_only(folders, tmp_path):
+    graph = {"layers": [{"type": "dense", "units": 24, "activation": "relu"}, {"type": "dropout", "p": 0.1},
+                        {"type": "dense", "units": 8, "activation": "tanh"}]}
+    _run(folders, tmp_path, "iris", graph, epochs=2)
+    g = json.loads((tmp_path / "visuals.json").read_text())["graph"]
+    assert g["sizes"] == [4, 24, 8, 3]
+    assert [len(layer["w"]) for layer in g["layers"]] == [16, 8, 3]  # capped at 16 units per layer
+    assert len(g["layers"][0]["w"][0]) == 4 and g["outputs"] and len(g["inputs"]) == 4
+    assert {"1", "3"} <= set(g["units"]) and len(g["units"]["1"]) == 16
+
+    conv = tmp_path / "conv"
+    conv.mkdir()
+    _run(folders, conv, "digits", {"layers": [{"type": "conv", "filters": 4, "kernel": 3},
+                                                     {"type": "flatten"}]}, epochs=1)
+    assert "graph" not in json.loads((conv / "visuals.json").read_text())

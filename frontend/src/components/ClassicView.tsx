@@ -27,6 +27,7 @@ export interface EmbeddingMsg {
 }
 
 const SIZE = 420
+const DPR = 2 // drawn at twice the size so it stays sharp when the figure grows
 
 export function ClassicView({ points, boundary, clusters, overlay, embedding }: {
   points: PointsMsg | null; boundary: BoundaryMsg | null; clusters: ClustersMsg | null
@@ -38,6 +39,7 @@ export function ClassicView({ points, boundary, clusters, overlay, embedding }: 
 
   useEffect(() => {
     const ctx = canvas.current!.getContext('2d')!
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0)
     ctx.fillStyle = col('canvas')
     ctx.fillRect(0, 0, SIZE, SIZE)
 
@@ -129,13 +131,32 @@ export function ClassicView({ points, boundary, clusters, overlay, embedding }: 
     }
   }, [T, points, boundary, clusters, overlay, embedding])
 
+  const classes = embedding?.task === 'classification' ? embedding.classes
+    : !clusters && points?.task === 'classification' ? points.classes : null
+  const status = embedding ? (embedding.step > 1 ? `Iteration ${embedding.step}` : null) : boundary?.label ? cap(boundary.label) : null
   return (
-    <figure className="panel-figure">
-      <canvas ref={canvas} width={SIZE} height={SIZE} className="square" />
-      <figcaption>{caption(points, boundary, clusters, overlay, embedding)}</figcaption>
-      {!embedding && clusters && <Legend classes={clusterNames(clusters)} offset={clusters.labels.includes(-1) ? -1 : 0} />}
-      {!embedding && !clusters && points?.task === 'classification' && points.classes && <Legend classes={points.classes} />}
-      {embedding?.task === 'classification' && embedding.classes && <Legend classes={embedding.classes} />}
+    <figure className="plot-figure">
+      <canvas ref={canvas} width={SIZE * DPR} height={SIZE * DPR} className="plot-square" role="img"
+        aria-label="The data on a plane, colored by class or value, with the model's predictions behind it" />
+      <figcaption className="plot-key">
+        {status && <p className="key-status">{status}</p>}
+        {(classes || clusters) && (
+          <ul className="key-list">
+            {(classes ?? clusterNames(clusters!)).slice(0, 12).map((c, i) => (
+              <li key={c}><i className="swatch" style={{ background: rgb(classColor(i + (!classes && clusters!.labels.includes(-1) ? -1 : 0))) }} />{c}</li>
+            ))}
+          </ul>
+        )}
+        {points && !clusters && !embedding && (
+          <ul className="key-list">
+            <li><i className="swatch" style={{ background: col('muted') }} />training rows</li>
+            <li><i className="swatch ring" />validation rows</li>
+          </ul>
+        )}
+        <ul className="key-notes">
+          {notes(points, boundary, clusters, overlay, embedding).map((n) => <li key={n}>{n}</li>)}
+        </ul>
+      </figcaption>
     </figure>
   )
 }
@@ -177,36 +198,30 @@ function cross(ctx: CanvasRenderingContext2D, x: number, y: number) {
   ctx.beginPath(); ctx.moveTo(x - 7, y - 7); ctx.lineTo(x + 7, y + 7); ctx.moveTo(x + 7, y - 7); ctx.lineTo(x - 7, y + 7); ctx.stroke()
 }
 
-function caption(p: PointsMsg | null, b: BoundaryMsg | null, c: ClustersMsg | null, o: OverlayMsg | null,
-  e: EmbeddingMsg | null): string {
-  if (e) return `${e.method}${e.step > 1 ? ` · iteration ${e.step}` : ''} · color = ${e.labels ? 'true label' : 'no label'}`
-  if (!p) return 'Waiting for data…'
-  const parts: string[] = []
-  if (p.mode === 'exact') parts.push(`${p.features[0]} vs ${p.features[1]}`)
+const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
+const pct = (v: number) => `${Math.round(100 * v)}%`
+
+/** What the figure shows, one short sentence per line. */
+function notes(p: PointsMsg | null, b: BoundaryMsg | null, c: ClustersMsg | null, o: OverlayMsg | null,
+  e: EmbeddingMsg | null): string[] {
+  if (e) return [`A ${e.method} map of the data. Points that are close here are similar in the original columns.`,
+    e.labels ? 'Color is the true label.' : 'The points have no label.']
+  if (!p) return ['Waiting for data…']
+  const out: string[] = []
+  if (p.mode === 'exact') out.push(`Horizontal axis: ${p.features[0]}. Vertical axis: ${p.features[1]}.`)
   if (p.mode === 'pca' && p.explained) {
-    parts.push(`PCA: PC1 ${(100 * p.explained[0]).toFixed(0)} %, PC2 ${(100 * p.explained[1]).toFixed(0)} % of the variance`)
-    if (b?.cls) parts.push('the boundary is where that plane cuts the original space')
-    if (b?.value) parts.push('the background is the prediction on that plane')
+    out.push(`The data has more than two columns, so it is shown along its two main directions (PCA). They hold
+      ${pct(p.explained[0] + p.explained[1])} of its spread.`)
   }
-  if (p.mode === 'curve') parts.push(`${p.features[0]} → prediction`)
-  if (b?.label) parts.push(b.label)
-  if (c?.centers) parts.push('✕ = centroids · color = assigned cluster')
-  if (o) parts.push(`○ = ${o.label} (${o.points.length})`)
-  if (!c) parts.push('hollow ○ = validation')
-  return parts.join(' · ')
+  if (p.mode === 'curve') out.push(`Horizontal axis: ${p.features[0]}. The line is the model's prediction.`)
+  if (b?.cls) out.push('The background is the class the model predicts there. Stronger color means more confident.')
+  if (b?.value) out.push('The background is the value the model predicts there.')
+  if (c?.centers) out.push('Crosses mark the centers of the clusters.')
+  if (o) out.push(`Rings mark the ${o.label} (${o.points.length}).`)
+  return out
 }
 
 function clusterNames(c: ClustersMsg): string[] {
   const ids = [...new Set(c.labels)].sort((a, b) => a - b)
   return ids.map((k) => (k === -1 ? 'noise' : `cluster ${k}`))
-}
-
-function Legend({ classes, offset = 0 }: { classes: string[]; offset?: number }) {
-  return (
-    <div className="legend">
-      {classes.slice(0, 12).map((c, i) => (
-        <span key={c}><i style={{ background: rgb(classColor(i + offset)) }} />{c}</span>
-      ))}
-    </div>
-  )
 }

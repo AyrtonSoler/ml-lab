@@ -9,6 +9,7 @@ import { CompareView } from '../components/CompareView'
 import { EvalReport } from '../components/EvalReport'
 import { LayerEditor, PRESETS, fmtParams } from '../components/LayerEditor'
 import { LiveChart, type Series } from '../components/LiveChart'
+import { NeuronGraph, type GraphMsg } from '../components/NeuronGraph'
 import {
   ArchView, FiltersView, GradientFlow, InspectView, LayerDetail, Mistakes, SamplesView,
   type FiltersMsg, type InspectMsg, type LayersMsg, type ProbeMsg, type SamplesMsg,
@@ -17,7 +18,7 @@ import { RunActions } from '../components/RunActions'
 import { SchemaForm, schemaDefaults } from '../components/SchemaForm'
 import { SearchView, type TrialRec, type TrialsMsg } from '../components/SearchView'
 
-const CHANNELS = ['points', 'boundary', 'layers', 'inspect', 'filters', 'probe', 'samples', 'trials']
+const CHANNELS = ['points', 'boundary', 'layers', 'graph', 'inspect', 'filters', 'probe', 'samples', 'trials']
 const OPTIMIZERS = ['sgd', 'momentum', 'adam', 'adamw', 'rmsprop']
 const ACTIVATIONS = ['relu', 'leaky_relu', 'gelu', 'silu', 'tanh', 'elu']
 const ACTIVE = new Set(['queued', 'running', 'paused', 'waiting-gpu'])
@@ -29,8 +30,10 @@ type Cols = { step: number[]; [k: string]: (number | null)[] }
 interface Live {
   points: PointsMsg | null; boundary: BoundaryMsg | null; layers: LayersMsg | null; inspect: InspectMsg | null
   filters: FiltersMsg | null; probe: ProbeMsg | null; samples: SamplesMsg | null; trials: TrialsMsg | null
+  graph: GraphMsg | null
 }
-const NO_LIVE: Live = { points: null, boundary: null, layers: null, inspect: null, filters: null, probe: null, samples: null, trials: null }
+const NO_LIVE: Live = { points: null, boundary: null, layers: null, inspect: null, filters: null, probe: null, samples: null, trials: null,
+  graph: null }
 const DEFAULT_SPACE = { lr: true, lr_min: 1e-4, lr_max: 3e-2, weight_decay: false, dropout: false, width: false,
   optimizers: [] as string[], batch_sizes: [] as number[], activations: [] as string[] }
 
@@ -498,27 +501,36 @@ export function Nets({ user }: { user: User }) {
                         </div>
                       ) : <div className="card muted small">{ACTIVE.has(run.status) ? 'Waiting for the first epoch…' : 'No metrics were recorded for this run.'}</div>}
                       {logs.length > 0 && ACTIVE.has(run.status) && <p className="muted small log-line">{logs[logs.length - 1]}</p>}
-                      {isImageRun && live.probe && <div className="card"><h3>Predictions on validation images</h3><SamplesView probe={live.probe} samples={live.samples} /></div>}
-                      {live.points && <div className="card"><h3>Predictions on the plane</h3><ClassicView {...NO_CLASSIC} points={live.points} boundary={live.boundary} /></div>}
+                      {isImageRun && live.probe && <div className="card"><h3 className="card-title">Predictions on validation images</h3>
+                        <p className="card-sub">A green frame is a correct answer and a red one a mistake. The number is how sure the network is.</p><SamplesView probe={live.probe} samples={live.samples} /></div>}
+                      {live.points && <div className="card"><h3 className="card-title">Predictions on the plane</h3><ClassicView {...NO_CLASSIC} points={live.points} boundary={live.boundary} /></div>}
                     </>
                   )}
 
                   {view === 'inside' && (
                     <>
-                      {rows.length > 0 && (
+                      {live.graph ? (
                         <div className="card">
-                          <h3>Layers <span className="muted small">Click one to inspect it. Red marks dead neurons, yellow saturated ones.</span></h3>
+                          <h3 className="card-title">The network, neuron by neuron</h3>
+                          <NeuronGraph g={live.graph} task={String(report?.task ?? live.points?.task ?? 'classification')}
+                            selected={inspect !== null ? String(inspect) : null} onSelect={(p) => pickLayer(Number(p))} />
+                        </div>
+                      ) : rows.length > 0 && (
+                        <div className="card">
+                          <h3 className="card-title">Layers</h3>
+                          <p className="card-sub">Click a layer to inspect it. A red band marks dead neurons and a yellow one saturated
+                            neurons. This network is too wide to draw neuron by neuron.</p>
                           <ArchView rows={rows} input={inputShape} stats={live.layers} selected={inspect} onSelect={pickLayer} />
                         </div>
                       )}
                       <div className="charts2">
-                        <div className="card"><h3>{layerPath ? `Layer ${layerPath}` : 'Layer'}</h3><LayerDetail stats={live.layers} path={layerPath} /></div>
-                        <div className="card"><h3>Gradient flow</h3><GradientFlow stats={live.layers} /></div>
+                        <div className="card"><h3 className="card-title">{layerPath ? `Layer ${layerPath}` : 'Layer statistics'}</h3><LayerDetail stats={live.layers} path={layerPath} /></div>
+                        <div className="card"><h3 className="card-title">Gradient flow</h3><GradientFlow stats={live.layers} /></div>
                       </div>
                       {(live.inspect || inspect !== null) && (
-                        <div className="card"><h3>What the layer outputs</h3>
+                        <div className="card"><h3 className="card-title">What the layer outputs</h3>
                           {ACTIVE.has(run.status) ? <InspectView msg={live.inspect} probe={live.probe} />
-                            : <p className="muted small">Layer outputs can only be inspected while the network is training.</p>}
+                            : <p className="card-sub">Layer outputs can only be inspected while the network is training.</p>}
                         </div>
                       )}
                       {isImageRun && live.filters && <div className="card"><h3>First convolution filters</h3><FiltersView msg={live.filters} /></div>}
@@ -528,7 +540,7 @@ export function Nets({ user }: { user: User }) {
                   {view === 'results' && (
                     report ? (
                       <>
-                        <div className="card"><h3>Evaluation <span className="muted small">with the best weights</span></h3><EvalReport report={report as any} /></div>
+                        <div className="card"><h3 className="card-title">Evaluation <span className="muted">with the best weights</span></h3><EvalReport report={report as any} /></div>
                         {report.mistakes && <Mistakes m={report.mistakes} classes={live.probe?.classes ?? null} />}
                       </>
                     ) : <div className="card muted small">{ACTIVE.has(run.status) ? 'Results appear when training finishes.' : 'This run has no evaluation.'}</div>

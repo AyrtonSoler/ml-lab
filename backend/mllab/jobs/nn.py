@@ -21,7 +21,7 @@ from ..nn.train import TrainCfg, Trainer, _b64
 from ..telemetry import Telemetry
 
 INPUT = "dataset"
-SAVED_CHANNELS = ("points", "boundary", "filters", "probe", "samples")
+SAVED_CHANNELS = ("points", "boundary", "filters", "probe", "samples", "layers", "graph")
 RUN_ID = r"^[a-f0-9]{8,32}$"
 
 
@@ -116,6 +116,7 @@ def run(cfg: Config, device: str, tel: Telemetry, run_dir: Path, inputs: dict | 
             trainer.model.train()
 
     summary = trainer.fit(frame)
+    trainer.send_final_views()
 
     # ---------------------------------------------------------------- evaluation (best weights)
     trainer.model.eval()

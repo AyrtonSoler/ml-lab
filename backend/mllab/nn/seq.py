@@ -567,7 +567,7 @@ class SeqTrainer:
 
     def on_pause(self) -> None:
         self.save("last")
-        self.tel.log("Checkpoint guardado (pausa)")
+        self.tel.log("Checkpoint saved (paused)")
 
     def fit(self) -> dict:
         from ..telemetry import StopJob
