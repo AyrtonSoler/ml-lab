@@ -155,6 +155,12 @@ export function Classic({ user }: { user: User }) {
   const blocked = avail ? !avail.you_can_train : false
   const runAlgo = run ? algos.find((a) => a.key === run.config.algo) : undefined
   const targetTask = ds?.profile.target?.name === target ? ds?.profile.target?.task : undefined
+  // A dataset whose target is numeric should not open on a classifier (and the other way round).
+  useEffect(() => {
+    if (!algo || !targetTask || algo.tasks.includes(targetTask)) return
+    const fallback = algos.find((a) => a.key === (targetTask === 'regression' ? 'linear' : 'logistic'))
+    if (fallback) setAlgoKey(fallback.key)
+  }, [algo, algos, targetTask])
   const mismatch = algo && targetTask && !algo.tasks.includes(targetTask)
     ? `${algo.name} does not do ${targetTask}. Pick another algorithm or another target.` : null
   const needsTarget = algo && !algo.tasks.includes('none') && ds?.kind === 'tabular' && !target
