@@ -1,24 +1,24 @@
-// Ejemplo de política de la tailnet (Admin console → Access controls) para compartir ML Lab.
-// Copia solo las partes que te falten y ajusta antes de guardar: la consola valida la sintaxis y permite probar
-// reglas con "tests" antes de aplicarlas.
+// Example tailnet policy (Admin console → Access controls) for sharing ML Lab.
+// Copy only the parts you are missing and adjust them before saving. The console checks the syntax and runs the
+// "tests" below before applying the policy.
 {
   "grants": [
-    // Tus propios dispositivos: todo, como antes.
+    // Your own devices: everything, as before.
     {"src": ["autogroup:member"], "dst": ["*"], "ip": ["*"]},
 
-    // Invitados (usuarios de otras tailnets que aceptaron un "Share" de la máquina): solo HTTPS, que es Tailscale
-    // Serve delante de ML Lab. Así no llegan a SSH (22), a Ollama (11434) ni a ningún otro puerto. Solo ven las
-    // máquinas que compartiste con ellos.
+    // Guests (users from other tailnets who accepted a share of the machine): HTTPS only, which is Tailscale Serve in
+    // front of ML Lab. They cannot reach SSH (22), Ollama (11434) or any other port, and they only see the machines
+    // you shared with them.
     {"src": ["autogroup:shared"], "dst": ["*"], "ip": ["tcp:443"]},
   ],
 
-  // Pruebas que la consola ejecuta al guardar: si alguna falla, no se aplica la política.
-  // Reemplaza <maquina> por el nombre de la PC en tu tailnet y <invitado> por el correo de un invitado real.
+  // Tests the console runs on save. If any fails, the policy is not applied.
+  // Replace <machine> with the PC's name in your tailnet and <guest> with a real guest's email.
   "tests": [
     {
-      "src": "<invitado>",
-      "accept": ["<maquina>:443"],
-      "deny": ["<maquina>:22", "<maquina>:11434", "<maquina>:8700"],
+      "src": "<guest>",
+      "accept": ["<machine>:443"],
+      "deny": ["<machine>:22", "<machine>:11434", "<machine>:8700"],
     },
   ],
 }

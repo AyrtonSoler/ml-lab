@@ -72,7 +72,7 @@ export function PreparePanel({ ds }: { ds: DatasetDetail }) {
           <label>Seed<input type="number" min={0} value={r.seed} onChange={(e) => set('seed', Number(e.target.value))} /></label>
         </div>
         <div className="split-bar">
-          <span style={{ width: `${train}%` }} className="s-train">entrenamiento {train}%</span>
+          <span style={{ width: `${train}%` }} className="s-train">train {train}%</span>
           {r.val > 0 && <span style={{ width: `${r.val * 100}%` }} className="s-val">val {Math.round(r.val * 100)}%</span>}
           {r.test > 0 && <span style={{ width: `${r.test * 100}%` }} className="s-test">test {Math.round(r.test * 100)}%</span>}
         </div>

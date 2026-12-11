@@ -1,101 +1,116 @@
 # ML Lab
 
-Laboratorio visual para construir, entrenar y evaluar modelos de ML, y **ver cómo aprenden en tiempo real**:
-curvas, fronteras de decisión, pesos, gradientes y activaciones neurona por neurona.
+A visual lab for building, training and evaluating machine learning models while **watching them learn**: loss
+curves, decision boundaries, weights, gradients and activations, updated as training runs.
 
-El mismo código corre en una PC con GPU NVIDIA (CUDA), en una Mac con Apple Silicon (MPS) o en CPU. La interfaz es
-web: se usa desde cualquier navegador, y toda la visualización ocurre en el navegador, así que la GPU solo entrena.
+The same code runs on a PC with an NVIDIA GPU (CUDA), on an Apple Silicon Mac (MPS) or on the CPU. The interface is a
+web page, and all drawing happens in the browser, so the GPU only trains.
 
 ```
-Navegador ──HTTP/WebSocket──▶ API (FastAPI) ──▶ 1 proceso por entrenamiento (PyTorch, CUDA/MPS/CPU)
-   UI React + canvas            sesión, colas,        telemetría con límite de frecuencia,
-                                disponibilidad        resúmenes calculados en la GPU
+Browser ──HTTP/WebSocket──▶ API (FastAPI) ──▶ one process per training job (PyTorch, CUDA/MPS/CPU)
+  React UI + canvas           sessions, queues,     rate-limited telemetry,
+                              availability          summaries computed on the GPU
 ```
 
-## Estado
+## What is in it
 
-| Fase | Contenido | Estado |
+- **Learn.** Topics that explain one idea each, with equations and figures you can change.
+- **Playground.** A 2D network you can watch fit a dataset you draw, agents that learn to play small games, a digit
+  classifier you draw for, a navigable latent space and several models' decision boundaries side by side.
+- **Experiment.** Classic ML (linear and logistic regression by gradient descent, KNN, trees, random forests,
+  boosting, SVM, naive Bayes, k-means, DBSCAN, PCA, t-SNE, UMAP), neural networks built layer by layer (dense,
+  convolution, pooling, BatchNorm, dropout, residual blocks) and sequence models (RNN, LSTM, GRU and a small
+  GPT-style transformer).
+- **Data.** CSV, TSV, Parquet, NPZ and image ZIP uploads, built-in datasets (Iris, Wine, MNIST, CIFAR-10 and more),
+  column profiles, scatter plots and correlations, and a 2D point editor.
+
+Runs can be compared, continued from their weights, tuned with an Optuna search, exported to ONNX or torch.export
+(.pt2), and printed as a one-page report.
+
+## Status
+
+| Phase | Contents | Status |
 |---|---|---|
-| F0 | Esqueleto: API, autenticación, runner por procesos, telemetría en vivo, MLP de prueba, despliegue en Windows | ✅ |
-| F1 | Datasets: carga (CSV/TSV/Parquet/NPZ/ZIP de imágenes), integrados (Iris, Wine, MNIST, CIFAR-10…), tabla virtualizada, perfil por columna, dispersión y correlaciones, editor 2D, recetas de preparación sin leakage | ✅ |
-| F2 | ML clásico con pasos visibles: regresión lineal/polinómica/logística por descenso de gradiente, KNN (barrido de k), árbol que crece por niveles, random forest, gradient boosting, XGBoost (CPU o GPU), LightGBM, SVM, Naive Bayes, K-means animado, DBSCAN, PCA, t-SNE iteración por iteración (CPU/MPS/CUDA) y UMAP; matriz de confusión, ROC/PR, residuales e importancia de variables | ✅ |
-| F3 | Constructor de redes por capas (densa, convolución, pooling, BatchNorm, dropout, bloques residuales) con inferencia de formas y VRAM; pérdidas, optimizadores, schedulers, L1/L2, early stopping y aumento de datos; vistas en vivo (histogramas de pesos y gradientes, flujo del gradiente, neuronas muertas/saturadas, mapas de activación, filtros, predicciones); checkpoints, seguir entrenando, comparación de runs, búsqueda de hiperparámetros con Optuna y prioridad de GPU sobre Ollama | ✅ |
-| F4 | Secuencias con RNN, LSTM, GRU y un Transformer tipo GPT: modelos de lenguaje por caracteres (con generación interactiva y probabilidad de cada carácter), pronóstico de series (contra el pronóstico ingenuo, a un paso y autoregresivo) e imágenes leídas fila por fila; vistas en vivo de la memoria (estados ocultos y compuertas), mapas de atención por capa y cabeza y embeddings de caracteres; datasets de texto | ✅ |
-| F5 | Demos «cómo piensa»: agentes que aprenden a jugar (carro y péndulo, serpiente y un juego propio) con DQN, PPO o neuroevolución, viendo la partida, lo que perciben, sus neuronas y el valor de cada acción; dibujar o usar la cámara frente a una red de imágenes con saliencia, Grad-CAM y lo que ve cada capa; autoencoder/VAE con espacio latente navegable; fronteras de varios modelos lado a lado | ✅ |
-| F6 | Pulido: exportar modelos a ONNX (con la descripción de la entrada dentro del archivo) y a torch.export (.pt2) para usarlos sin el laboratorio; reporte de cada run en una página HTML imprimible; borrar runs; plantillas por tipo de modelo en cada página | ✅ |
-| F7 | Compartir: invitaciones de un solo uso, panel de admin (usuarios, invitaciones, actividad, interruptor «No disponible»), cuotas de invitados (tiempo por trabajo, runs guardados), guía de Tailscale Serve con política que limita a los invitados al puerto 443, revisión de seguridad y lista para publicar el repo | ✅ |
-| F8 | UX/UI: revisión visual y de flujo de toda la app (navegación, textos, onboarding, estados vacíos y de error, accesibilidad, modo claro/oscuro, responsive) | con el dueño |
+| F0 | Skeleton: API, authentication, process runner, live telemetry, Windows deployment | done |
+| F1 | Datasets: uploads, built-ins, virtualized table, column profiles, 2D editor, leak-free preparation recipes | done |
+| F2 | Classic ML with visible steps, confusion matrix, ROC/PR, residuals and feature importance | done |
+| F3 | Network builder with shape and memory inference, live internals, checkpoints, comparison, Optuna, GPU priority over Ollama | done |
+| F4 | Sequences: character language models, forecasting, row-by-row images; hidden states, gates, attention maps, embeddings | done |
+| F5 | Playground: game-playing agents (DQN, PPO, neuroevolution), drawing and webcam with saliency and Grad-CAM, VAE latent space, boundaries | done |
+| F6 | ONNX and .pt2 export, printable run reports, run deletion, templates per model type | done |
+| F7 | Sharing: single-use invitations, admin panel, guest quotas, Tailscale Serve guide, security review | done |
+| F8 | Interface and copy: navigation, Learn section, layout, light and dark themes, accessibility | in progress |
 
-## Uso local (Mac o Linux)
+## Running it locally (Mac or Linux)
 
-En macOS, XGBoost y LightGBM necesitan el runtime de OpenMP: `brew install libomp`.
+On macOS, XGBoost and LightGBM need the OpenMP runtime: `brew install libomp`.
 
 ```bash
 cd backend
 uv sync
-uv run mllab create-admin <usuario>          # pide la contraseña
+uv run mllab create-admin <username>         # asks for the password
 MLLAB_COOKIE_SECURE=false uv run mllab serve # http://127.0.0.1:8700
 ```
 
-Desarrollo del frontend con recarga en caliente (proxy a la API local):
+Frontend development with hot reload (proxies to the local API):
 
 ```bash
 cd frontend && npm install && npm run dev    # http://localhost:5173
 ```
 
-## PC con Windows y GPU NVIDIA
+## Windows PC with an NVIDIA GPU
 
-Desde la Mac (requiere acceso SSH por llave a la PC):
+From the Mac, with key-based SSH access to the PC:
 
 ```bash
-scripts/mac/deploy.sh <host-ssh> 'C:\mllab\app' ['C:\ruta\al\status.json']
+scripts/mac/deploy.sh <ssh-host> 'C:\mllab\app' ['C:\path\to\status.json']
 ```
 
-Eso compila el frontend, envía solo los archivos versionados y ejecuta `scripts/windows/install.ps1` en la PC
-(entorno con uv, PyTorch con CUDA 13 y prueba de la GPU). Luego, en la PC:
+This builds the frontend, sends only the tracked files and runs `scripts/windows/install.ps1` on the PC, which sets up
+the environment with uv, installs PyTorch with CUDA 13 and tests the GPU. Then, on the PC:
 
 ```powershell
-cd C:\mllab\app\backend; uv run mllab create-admin <usuario>
-# como administrador: arranque automático (tarea programada, sin guardar contraseña)
+cd C:\mllab\app\backend; uv run mllab create-admin <username>
+# as administrator: start on boot (a scheduled task that stores no password)
 powershell -ExecutionPolicy Bypass -File C:\mllab\app\scripts\windows\autostart.ps1
 ```
 
-Para usarlo desde la Mac sin exponer ningún puerto, se abre un túnel SSH:
+To use it from the Mac without opening any port, use an SSH tunnel:
 
 ```bash
-ssh -N -L 8701:127.0.0.1:8700 <host-ssh>     # y abrir http://localhost:8701
+ssh -N -L 8701:127.0.0.1:8700 <ssh-host>     # then open http://localhost:8701
 ```
 
-## Seguridad
+## Security
 
-Pensado para compartirse con gente de confianza sin arriesgar la máquina que lo aloja:
+The lab is meant to be shared with people you trust without putting the host machine at risk.
 
-- **Escucha solo en `127.0.0.1`.** El acceso remoto pasa por un túnel SSH o un proxy con TLS (Tailscale Serve); el
-  servidor nunca se abre a la red por sí mismo.
-- **Autenticación obligatoria** en todas las rutas y en el WebSocket. Contraseñas con argon2id; sesión en una cookie
-  `HttpOnly` + `SameSite=Strict`; token CSRF en cada escritura; Origin verificado; límite de intentos de login.
-- **Sin ejecución de código del usuario:** solo se ejecutan trabajos del catálogo, con parámetros validados por un
-  esquema estricto (`extra = forbid`, rangos acotados).
-- **Subidas seguras:** solo formatos de datos (CSV, TSV, Parquet, NPZ sin pickle, ZIP de imágenes que nunca se
-  extrae a disco), límite de tamaño aplicado mientras llega el archivo (413), cuota de espacio por usuario y
-  conversión a un formato canónico propio. Las descargas de internet (MNIST, CIFAR…) solo las inicia el admin.
-- **Aislamiento entre usuarios:** cada quien ve y controla solo sus runs; el admin ve todos.
-- **El dueño tiene prioridad.** Si el dueño usa la PC, hay un juego abierto o activó "No disponible", los invitados
-  reciben *"El laboratorio no está disponible en este momento"* (HTTP 423) y sus trabajos en curso se pausan hasta
-  que la PC queda libre.
-- Cabeceras CSP, `X-Frame-Options`, `nosniff`; `gitleaks` en CI y pre-commit; sin hostnames ni datos personales en el
-  código (todo va en `.env`, que no se versiona).
-- **Solo por invitación:** enlaces de un solo uso que crea el admin; cuotas por invitado y registro de actividad.
+- **It listens on `127.0.0.1` only.** Remote access goes through an SSH tunnel or a TLS proxy (Tailscale Serve). The
+  server never opens itself to the network.
+- **Every route and the WebSocket require a session.** Passwords use argon2id. The session lives in an `HttpOnly`,
+  `SameSite=Strict` cookie, every write carries a CSRF token, the Origin header is checked and sign-in attempts are
+  rate-limited.
+- **No user code runs.** Only jobs from a fixed catalog run, with parameters checked by a strict schema
+  (`extra = forbid`, bounded ranges). Weights load with `torch.load(weights_only=True)`.
+- **Uploads are data formats only:** CSV, TSV, Parquet, NPZ without pickle, and image ZIPs that are never extracted to
+  disk. Size limits apply while the file arrives (413), each user has a storage quota, and files are converted to an
+  internal format. Only the admin can start downloads from the internet (MNIST, CIFAR and so on).
+- **Users are isolated.** Each person sees and controls only their own runs. The admin sees all of them.
+- **The owner comes first.** While the owner is using the PC, a game is running or guest training is blocked, guests
+  get "The lab is not available right now" (HTTP 423) and their running jobs pause until the PC is free.
+- CSP, `X-Frame-Options` and `nosniff` headers; `gitleaks` in CI and pre-commit; no hostnames or personal data in the
+  code (they go in `.env`, which is not tracked).
+- **Invitation only:** the admin creates single-use links, and every guest has quotas and an activity log.
 
-Detalle y revisión: [docs/seguridad.md](docs/seguridad.md). Cómo compartirlo por Tailscale: [docs/compartir.md](docs/compartir.md).
+Details and the review: [docs/security.md](docs/security.md). Sharing over Tailscale: [docs/sharing.md](docs/sharing.md).
 
-## Pruebas
+## Tests
 
 ```bash
 cd backend && uv run pytest -q && uv run ruff check .
 cd frontend && npm run build
 ```
 
-## Licencia
+## License
 
 MIT

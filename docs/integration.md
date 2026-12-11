@@ -1,21 +1,21 @@
-# Integración con el supervisor del host (opcional)
+# Integration with a host supervisor (optional)
 
-ML Lab funciona solo. Si en la misma máquina hay un supervisor (por ejemplo el de `local-llm-node`, que administra
-Ollama y el modo juego), se coordinan por archivos en la carpeta de estado del supervisor. Se activa con
-`MLLAB_SUPERVISOR_STATUS=<ruta a status.json>`.
+ML Lab works on its own. If the same machine runs a supervisor (for example the one in `local-llm-node`, which
+manages Ollama and game mode), the two coordinate through files in the supervisor's status folder. Turn it on with
+`MLLAB_SUPERVISOR_STATUS=<path to status.json>`.
 
-| Archivo | Quién lo escribe | Significado |
+| File | Written by | Meaning |
 |---|---|---|
-| `status.json` | supervisor | `state` (`running`, `paused-game`, `paused-manual`, `paused-lab`…), `owner_active` y `owner_reason` (el dueño está usando la PC) |
-| `lab-gpu.on` | ML Lab | Un trabajo del admin necesita la VRAM: el supervisor detiene Ollama. Se reescribe cada 10 s; el supervisor lo ignora si tiene más de 60 s, así que un laboratorio caído nunca deja Ollama apagado |
-| `lab-unavailable.on` | el dueño (atajo o panel Admin de ML Lab) | Los invitados no pueden entrenar |
+| `status.json` | supervisor | `state` (`running`, `paused-game`, `paused-manual`, `paused-lab`…), plus `owner_active` and `owner_reason` (the owner is using the PC) |
+| `lab-gpu.on` | ML Lab | An admin job needs the GPU memory, so the supervisor stops Ollama. It is rewritten every 10 s and the supervisor ignores it once it is older than 60 s, so a crashed lab never leaves Ollama off |
+| `lab-unavailable.on` | the owner (a shortcut or ML Lab's Admin page) | Guests cannot train |
 
-Reglas:
+Rules:
 
-- Con `paused-game`/`paused-manual`, los trabajos en GPU de todos se pausan (con checkpoint) y siguen al volver.
-- Con `owner_active` o `lab-unavailable.on`, o si el admin tiene un trabajo en marcha, los invitados reciben HTTP 423
-  y sus trabajos en curso se pausan hasta que la PC queda libre.
-- Solo los trabajos del admin pueden pedir `lab-gpu.on`. Si la VRAM libre no alcanza para el trabajo de un invitado,
-  se rechaza con un mensaje claro.
+- With `paused-game` or `paused-manual`, everyone's GPU jobs pause (with a checkpoint) and resume afterwards.
+- With `owner_active`, `lab-unavailable.on`, or an admin job running, guests get HTTP 423 and their running jobs pause
+  until the PC is free.
+- Only admin jobs can request `lab-gpu.on`. If there is not enough free GPU memory for a guest's job, it is refused
+  with a clear message.
 
-Sin supervisor, el interruptor "No disponible" del panel Admin guarda `lab-unavailable.on` en la carpeta de datos.
+Without a supervisor, the block switch on the Admin page stores `lab-unavailable.on` in the data folder.
