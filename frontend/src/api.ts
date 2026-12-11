@@ -96,6 +96,25 @@ export interface ClassicAlgo {
   schema: { properties: Record<string, JsonSchemaProp> }
 }
 
+export type Activation = 'none' | 'relu' | 'leaky_relu' | 'gelu' | 'silu' | 'tanh' | 'sigmoid' | 'elu' | 'softplus'
+export type NetLayer =
+  | { type: 'dense'; units: number; activation: Activation; bias?: boolean }
+  | { type: 'conv'; filters: number; kernel: number; stride: number; padding: 'same' | 'valid'; activation: Activation }
+  | { type: 'pool'; mode: 'max' | 'avg'; size: number }
+  | { type: 'globalpool'; mode: 'avg' | 'max' }
+  | { type: 'batchnorm' }
+  | { type: 'dropout'; p: number }
+  | { type: 'flatten' }
+  | { type: 'activation'; activation: Activation }
+  | { type: 'residual'; layers: NetLayer[]; activation: Activation }
+export interface NetGraph { layers: NetLayer[] }
+
+export interface InferRow { path: string; type: string; shape: number[]; params: number; projection?: boolean; flatten?: boolean; children?: InferRow[] }
+export type InferResult =
+  | { ok: true; layers: InferRow[]; params: number; input: number[]; output: number[]; task: string; vram_mib: number
+      free_vram_mib: number | null; total_vram_mib: number | null; lease_available: boolean }
+  | { ok: false; error: string; path: string; input: number[]; task: string }
+
 export class ApiError extends Error {
   status: number
   detail: unknown
@@ -145,8 +164,9 @@ export const api = {
   devices: () => request<Devices>('GET', '/api/devices'),
   availability: () => request<Availability>('GET', '/api/availability'),
   runs: () => request<Run[]>('GET', '/api/runs'),
+  run: (id: string) => request<Run>('GET', `/api/runs/${id}`),
   startJob: (kind: string, config: Record<string, unknown>, device?: string) =>
-    request<{ run: string; device: string }>('POST', '/api/jobs', { kind, config, device }),
+    request<{ run: string; device: string; gpu_lease?: boolean }>('POST', '/api/jobs', { kind, config, device }),
   datasets: () => request<{ datasets: DatasetRow[]; builtin: BuiltinInfo[]; usage_bytes: number; quota_bytes: number | null }>('GET', '/api/datasets'),
   dataset: (id: string) => request<DatasetDetail>('GET', `/api/datasets/${id}`),
   datasetRows: (id: string, offset: number, limit: number, sort?: string, desc?: boolean) =>
@@ -186,6 +206,11 @@ export const api = {
   classicAlgorithms: () => request<ClassicAlgo[]>('GET', '/api/classic/algorithms'),
   report: (run: string) => request<{ eval: Record<string, any> | null; visuals: Record<string, any> | null }>(
     'GET', `/api/runs/${run}/report`),
+  nnSchema: () => request<{ train: { properties: Record<string, JsonSchemaProp> } }>('GET', '/api/nn/schema'),
+  nnInfer: (body: { graph: NetGraph; dataset: string; recipe?: Record<string, unknown>; batch_size?: number; optimizer?: string }) =>
+    request<InferResult>('POST', '/api/nn/infer', body),
+  metrics: (run: string) => request<{ columns: Record<string, (number | null)[]> }>('GET', `/api/runs/${run}/metrics`),
+  checkpointUrl: (run: string, which: 'best' | 'last' | 'model' = 'best') => `/api/runs/${run}/checkpoint?which=${which}`,
   control: (run: string, cmd: 'pause' | 'resume' | 'stop' | 'set', params?: Record<string, number>) =>
     request('POST', `/api/runs/${run}/control`, { cmd, params: params ?? {} }),
 }

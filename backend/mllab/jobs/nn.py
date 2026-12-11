@@ -68,6 +68,7 @@ def wait_for_vram(need_mib: int, tel: Telemetry, timeout: float = 120) -> None:
         if free >= need_mib:
             if told:
                 tel.log(f"GPU libre: {free} MiB disponibles")
+                tel.status("running")
             return
         if not told:
             tel.log(f"Esperando a que Ollama libere la GPU (se necesitan ~{need_mib} MiB, libres {free} MiB)…")
@@ -76,6 +77,7 @@ def wait_for_vram(need_mib: int, tel: Telemetry, timeout: float = 120) -> None:
         tel.poll()
         time.sleep(1)
     tel.log("La GPU no se liberó a tiempo; se intenta igual")
+    tel.status("running")
 
 
 def run(cfg: Config, device: str, tel: Telemetry, run_dir: Path, inputs: dict | None = None) -> dict:

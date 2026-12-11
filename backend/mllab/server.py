@@ -363,6 +363,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         out["wait_vram_mib"] = need
         return out
 
+    @app.get("/api/nn/schema")
+    def nn_schema(_u: UserDep) -> dict:
+        from .nn.train import TrainCfg
+
+        return {"train": TrainCfg.model_json_schema()}
+
     @app.post("/api/nn/infer")
     def nn_infer(body: InferIn, u: UserDep) -> dict:
         ds = st.datasets.get(u, body.dataset)
