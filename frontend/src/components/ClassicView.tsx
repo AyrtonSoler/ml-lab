@@ -29,9 +29,11 @@ export interface EmbeddingMsg {
 const SIZE = 420
 const DPR = 2 // drawn at twice the size so it stays sharp when the figure grows
 
-export function ClassicView({ points, boundary, clusters, overlay, embedding }: {
+export function ClassicView({ points, boundary, clusters, overlay, embedding, bare = false }: {
   points: PointsMsg | null; boundary: BoundaryMsg | null; clusters: ClustersMsg | null
   overlay: OverlayMsg | null; embedding: EmbeddingMsg | null
+  /** only the picture, for small multiples that share one key */
+  bare?: boolean
 }) {
   const T = useTheme()
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -138,7 +140,7 @@ export function ClassicView({ points, boundary, clusters, overlay, embedding }: 
     <figure className="plot-figure">
       <canvas ref={canvas} width={SIZE * DPR} height={SIZE * DPR} className="plot-square" role="img"
         aria-label="The data on a plane, colored by class or value, with the model's predictions behind it" />
-      <figcaption className="plot-key">
+      {!bare && <figcaption className="plot-key">
         {status && <p className="key-status">{status}</p>}
         {(classes || clusters) && (
           <ul className="key-list">
@@ -168,7 +170,7 @@ export function ClassicView({ points, boundary, clusters, overlay, embedding }: 
         <ul className="key-notes">
           {notes(points, boundary, clusters, overlay, embedding).map((n) => <li key={n}>{n}</li>)}
         </ul>
-      </figcaption>
+      </figcaption>}
     </figure>
   )
 }

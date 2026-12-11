@@ -589,7 +589,7 @@ canvas.draw { width: 280px; height: 280px; border-radius: 8px; border: 1px solid
 .manifold { display: grid; gap: 1px; }
 .recon { display: flex; gap: 6px; flex-wrap: wrap; }
 .recon > div { display: flex; flex-direction: column; gap: 2px; }
-.pg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 12px; }
+.pg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 24px 28px; }
 .row-controls select.auto, select.auto { width: auto; }
 .draw-demo, .playground { padding: 10px 16px; display: flex; flex-direction: column; gap: 12px; }
 .draw-demo > .row { align-items: stretch; }
@@ -935,3 +935,14 @@ svg.gates { display: block; background: none; margin-top: 8px; }
 .latent-preview { display: flex; gap: 14px; align-items: center; }
 .latent-preview p { margin: 0; max-width: 300px; }
 .recon { gap: 10px; }
+
+/* Boundaries: small multiples sharing one key */
+.model-checks { display: flex; flex-direction: column; gap: 8px; }
+.model-checks label.check { font-size: 14px; }
+.pg-cell { margin: 0; }
+.pg-cell h4 { font-size: 14px; margin: 0 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pg-cell h4 .muted { display: block; font-weight: 400; font-size: 13px; margin-top: 2px; }
+.pg-cell .plot-figure { margin: 0; }
+.pg-empty { aspect-ratio: 1; border-radius: 8px; background: var(--canvas); display: flex; align-items: center; justify-content: center; padding: 12px; }
+.pg-key { justify-content: center; margin-top: 18px; }
+.ring-key { background: transparent !important; border: 1.5px solid var(--text); }
