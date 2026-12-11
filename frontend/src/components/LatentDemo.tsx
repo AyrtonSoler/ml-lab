@@ -7,6 +7,7 @@ import { Pixels } from './NetViews'
 import { classColor } from './palette'
 import { RunActions } from './RunActions'
 import { SchemaForm, schemaDefaults } from './SchemaForm'
+import { col, useTheme } from '../theme'
 
 interface LatentMsg { step: number; x: number[]; y: number[]; label: number[]; classes: string[] | null; bounds: number[][] }
 interface ReconMsg { step: number; shape: number[]; orig: string[]; rec: string[] }
@@ -15,7 +16,7 @@ interface ManifoldMsg { step: number; grid: number; shape: number[]; tiles: stri
 const HIDE = new Set(['dataset', 'hidden', 'seed', 'gpu_priority', 'max_rows'])
 function seriesFor(keys: string[]): Series[] {
   const names: Record<string, [string, string]> = {
-    recon: ['reconstrucción', '#f87171'], val_recon: ['reconstrucción (val.)', '#fb923c'], kl: ['KL', '#a78bfa'], val_kl: ['KL (val.)', '#c4b5fd'],
+    recon: ['reconstrucción', col('c8')], val_recon: ['reconstrucción (val.)', col('c2')], kl: ['KL', col('c7')], val_kl: ['KL (val.)', col('c7')],
   }
   return keys.filter((k) => k in names).map((k) => ({ key: k, label: names[k][0], color: names[k][1], scale: k.includes('kl') ? 'y2' : undefined }))
 }
@@ -124,6 +125,7 @@ export function LatentDemo({ user }: { user: User }) {
 }
 
 function LatentMap({ msg, runId, manifold }: { msg: LatentMsg; runId: string | null; manifold: ManifoldMsg | null }) {
+  const T = useTheme()
   const ref = useRef<HTMLCanvasElement>(null)
   const S = 360
   const [hover, setHover] = useState<{ z: number[]; img: string | null; shape: number[] } | null>(null)
@@ -137,17 +139,17 @@ function LatentMap({ msg, runId, manifold }: { msg: LatentMsg; runId: string | n
   const sx = (v: number) => ((v - x0) / (x1 - x0)) * S, sy = (v: number) => S - ((v - y0) / (y1 - y0)) * S
   useEffect(() => {
     const ctx = ref.current!.getContext('2d')!
-    ctx.fillStyle = '#0b1220'; ctx.fillRect(0, 0, S, S)
+    ctx.fillStyle = col('canvas'); ctx.fillRect(0, 0, S, S)
     for (let i = 0; i < msg.x.length; i++) {
       const [r, g, b] = classColor(msg.label[i])
       ctx.fillStyle = `rgba(${r},${g},${b},0.75)`
       ctx.fillRect(sx(msg.x[i]) - 1.5, sy(msg.y[i]) - 1.5, 3, 3)
     }
     if (hover) {
-      ctx.strokeStyle = '#fff'; ctx.lineWidth = 2
+      ctx.strokeStyle = col('text'); ctx.lineWidth = 2
       ctx.beginPath(); ctx.arc(sx(hover.z[0]), sy(hover.z[1]), 7, 0, Math.PI * 2); ctx.stroke()
     }
-  }, [msg, hover]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [T, msg, hover]) // eslint-disable-line react-hooks/exhaustive-deps
 
   async function move(e: React.MouseEvent) {
     const r = e.currentTarget.getBoundingClientRect()

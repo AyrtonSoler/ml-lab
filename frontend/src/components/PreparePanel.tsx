@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { api, ApiError, type DatasetDetail, type Recipe } from '../api'
 import { fmt } from './DataTable'
-import { CLASS_RGB, rgb } from './palette'
+import { classPalette, rgb } from './palette'
 
 const DEFAULT: Recipe = {
   val: 0.15, test: 0.15, stratify: true, seed: 0, use_predefined_split: true,
@@ -131,7 +131,7 @@ function ClassBar({ counts, names }: { counts: number[]; names: string[] }) {
   const total = counts.reduce((a, b) => a + b, 0) || 1
   return (
     <div className="classbar" title={counts.map((c, i) => `${names[i] ?? i}: ${c}`).join('\n')}>
-      {counts.map((c, i) => <span key={i} style={{ width: `${(100 * c) / total}%`, background: rgb(CLASS_RGB[i % CLASS_RGB.length]) }} />)}
+      {counts.map((c, i) => <span key={i} style={{ width: `${(100 * c) / total}%`, background: rgb(classPalette()[i % classPalette().length]) }} />)}
     </div>
   )
 }

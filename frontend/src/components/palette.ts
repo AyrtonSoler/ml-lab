@@ -1,16 +1,14 @@
-// Class colors (colorblind-friendly) as RGB triples, shared by every view.
-export const CLASS_RGB: [number, number, number][] = [
-  [96, 165, 250], // blue
-  [251, 146, 60], // orange
-  [52, 211, 153], // green
-  [244, 114, 182], // pink
-  [250, 204, 21], // yellow
-  [167, 139, 250], // violet
-  [34, 211, 238], // cyan
-  [248, 113, 113], // red
-  [163, 230, 53], // lime
-  [214, 211, 209], // stone
-]
+import { theme, rgb as rgbOf, type RGB } from '../theme'
+
+// Class colors: the theme's 8 categorical slots in fixed order (validated for color-vision deficiency). Datasets
+// with 9-10 classes (digits) get two extra, clearly different tones; beyond that colors repeat and the views rely on
+// labels.
+const EXTRA_DARK: RGB[] = [[132, 204, 22], [168, 162, 158]]
+const EXTRA_LIGHT: RGB[] = [[101, 163, 13], [120, 113, 108]]
+export function classPalette(): RGB[] {
+  const t = theme()
+  return [...t.series, ...(t.dark ? EXTRA_DARK : EXTRA_LIGHT)]
+}
 
 // Perceptually ordered colormap (viridis anchors) for continuous values in [0, 1].
 const VIRIDIS: [number, number, number][] = [
@@ -25,14 +23,17 @@ export function viridis(t: number): [number, number, number] {
   return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]
 }
 
-export const classColor = (k: number): [number, number, number] =>
-  k < 0 ? [100, 116, 139] : CLASS_RGB[k % CLASS_RGB.length]
+export function classColor(k: number): RGB {
+  const pal = classPalette()
+  return k < 0 ? [100, 116, 139] : pal[k % pal.length]
+}
 
-export const rgb = (c: [number, number, number], a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`
+export const rgb = rgbOf
 
-// Diverging color for weights: negative = orange, positive = blue.
+/** Diverging pair: negative = red (slot 8), positive = blue (slot 1); the midpoint fades into the surface. */
+export const negColor = (): RGB => theme().series[7]
+export const posColor = (): RGB => theme().series[0]
 export function weightColor(w: number, maxAbs: number): string {
   const t = Math.min(1, Math.abs(w) / (maxAbs || 1))
-  const c = w < 0 ? CLASS_RGB[1] : CLASS_RGB[0]
-  return rgb(c, 0.08 + 0.85 * t)
+  return rgb(w < 0 ? negColor() : posColor(), 0.08 + 0.85 * t)
 }

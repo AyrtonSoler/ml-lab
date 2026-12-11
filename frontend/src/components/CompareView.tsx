@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api, type Run } from '../api'
 import { LiveChart, type Series } from './LiveChart'
+import { col } from '../theme'
 
-const COLORS = ['#60a5fa', '#f87171', '#34d399', '#fbbf24', '#a78bfa', '#22d3ee', '#f472b6', '#fb923c']
+const COLORS = ['c1', 'c8', 'c3', 'warn', 'c7', 'c6', 'c5', 'c2']
 
 type Cols = Record<string, (number | null)[]>
 
@@ -70,7 +71,7 @@ export function CompareView({ runs, label }: { runs: Run[]; label: (r: Run) => s
         <tbody>
           {runs.map((r, i) => (
             <tr key={r.id}>
-              <td style={{ color: COLORS[i % COLORS.length] }}>{label(r)}</td>
+              <td style={{ color: col(COLORS[i % COLORS.length]) }}>{label(r)}</td>
               <td>{summaryText(r)}</td>
               <td className="muted small cfg">{configText(r)}</td>
             </tr>

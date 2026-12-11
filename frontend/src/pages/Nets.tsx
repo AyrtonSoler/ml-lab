@@ -15,12 +15,13 @@ import {
 import { RunActions } from '../components/RunActions'
 import { SchemaForm, schemaDefaults } from '../components/SchemaForm'
 import { SearchView, type TrialRec, type TrialsMsg } from '../components/SearchView'
+import { col } from '../theme'
 
 const CHANNELS = ['points', 'boundary', 'layers', 'inspect', 'filters', 'probe', 'samples', 'trials']
 const OPTIMIZERS = ['sgd', 'momentum', 'adam', 'adamw', 'rmsprop']
 const ACTIVATIONS = ['relu', 'leaky_relu', 'gelu', 'silu', 'tanh', 'elu']
 const ACTIVE = new Set(['queued', 'running', 'paused', 'waiting-gpu'])
-const LOSS_COLORS: Record<string, string> = { train_loss: '#f87171', val_loss: '#fb923c', train_acc: '#60a5fa', val_acc: '#34d399', val_r2: '#34d399', lr: '#a78bfa' }
+const LOSS_COLORS: Record<string, string> = { train_loss: 'c8', val_loss: 'c2', train_acc: 'c1', val_acc: 'c3', val_r2: 'c3', lr: 'c7' }
 const HIDDEN = new Set(['epoch', 'elapsed', 'lr'])
 
 type Cols = { step: number[]; [k: string]: (number | null)[] }
@@ -463,7 +464,7 @@ const NO_CLASSIC = { points: null, boundary: null, clusters: null, overlay: null
 
 function seriesFor(keys: string[]): Series[] {
   return keys.filter((k) => k !== 'step' && !HIDDEN.has(k)).map((k, i) => ({
-    key: k, label: k.replace(/_/g, ' '), color: LOSS_COLORS[k] ?? ['#facc15', '#22d3ee', '#f472b6'][i % 3],
+    key: k, label: k.replace(/_/g, ' '), color: LOSS_COLORS[k] ?? [col('c4'), col('c6'), col('c5')][i % 3],
     scale: /(acc|r2|f1)$/.test(k) ? 'y2' : undefined,
   }))
 }

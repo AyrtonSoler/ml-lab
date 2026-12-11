@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { classColor, rgb } from './palette'
+import { col, colA, useTheme } from '../theme'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Report = Record<string, any>
@@ -75,7 +76,7 @@ function Confusion({ matrix, classes, split }: { matrix: number[][]; classes: st
                   const t = v / max
                   const ok = i === j
                   return (
-                    <td key={j} style={{ background: ok ? `rgba(52,211,153,${0.12 + 0.75 * t})` : v ? `rgba(248,113,113,${0.12 + 0.75 * t})` : 'transparent' }}>
+                    <td key={j} style={{ background: ok ? colA(3, 0.12 + 0.75 * t) : v ? colA(8, 0.12 + 0.75 * t) : 'transparent' }}>
                       {v || ''}
                     </td>
                   )
@@ -102,8 +103,8 @@ function Curves({ title, items, xLabel, yLabel, diagonal, classes }: {
     <div className="card">
       <h3>{title}</h3>
       <svg width={CW} height={CH}>
-        <rect x={PAD} y={8} width={CW - PAD - 8} height={CH - PAD - 8} fill="#0b1220" stroke="#1f2937" />
-        {diagonal && <line x1={px(0)} y1={py(0)} x2={px(1)} y2={py(1)} stroke="#475569" strokeDasharray="4 4" />}
+        <rect x={PAD} y={8} width={CW - PAD - 8} height={CH - PAD - 8} fill={col('canvas')} stroke={col('grid')} />
+        {diagonal && <line x1={px(0)} y1={py(0)} x2={px(1)} y2={py(1)} stroke={col('axis')} strokeDasharray="4 4" />}
         {items.map((it) => (
           <polyline key={it.cls} fill="none" stroke={rgb(classColor(it.cls))} strokeWidth={1.8}
             points={it.x.map((x, i) => `${px(x)},${py(it.y[i])}`).join(' ')} />
@@ -124,24 +125,25 @@ function Curves({ title, items, xLabel, yLabel, diagonal, classes }: {
 }
 
 function Residuals({ r, split }: { r: { actual: number[]; predicted: number[] }; split: string }) {
+  const T = useTheme()
   const canvas = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const ctx = canvas.current!.getContext('2d')!
     const S = 240
-    ctx.fillStyle = '#0b1220'
+    ctx.fillStyle = col('canvas')
     ctx.fillRect(0, 0, S, S)
     const all = [...r.actual, ...r.predicted]
     const lo = Math.min(...all), hi = Math.max(...all)
     const p = (v: number) => 8 + ((v - lo) / (hi - lo || 1)) * (S - 16)
-    ctx.strokeStyle = '#475569'
+    ctx.strokeStyle = col('axis')
     ctx.setLineDash([4, 4])
     ctx.beginPath(); ctx.moveTo(p(lo), S - p(lo)); ctx.lineTo(p(hi), S - p(hi)); ctx.stroke()
     ctx.setLineDash([])
-    ctx.fillStyle = 'rgba(96,165,250,0.7)'
+    ctx.fillStyle = colA(1, 0.7)
     for (let i = 0; i < r.actual.length; i++) {
       ctx.beginPath(); ctx.arc(p(r.actual[i]), S - p(r.predicted[i]), 2.2, 0, Math.PI * 2); ctx.fill()
     }
-  }, [r])
+  }, [T, r])
   return (
     <div className="card">
       <h3>Real vs. predicho · {SPLIT_NAMES[split] ?? split}</h3>

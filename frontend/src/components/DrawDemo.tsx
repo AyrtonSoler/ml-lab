@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, type DatasetRow, type Run } from '../api'
 import { Pixels } from './NetViews'
 import { viridis } from './palette'
+import { col, useTheme } from '../theme'
 
 interface Explain {
   probs: number[]; classes: string[] | null; target: number; saliency: string; hw: number[]; channels: number
@@ -16,6 +17,7 @@ const decode = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0
 
 /** Draw (or point the webcam at) something and see what a trained image classifier answers and why. */
 export function DrawDemo() {
+  const T = useTheme()
   const [runs, setRuns] = useState<Run[]>([])
   const [datasets, setDatasets] = useState<DatasetRow[]>([])
   const [runId, setRunId] = useState('')
@@ -52,7 +54,7 @@ export function DrawDemo() {
   const clear = useCallback(() => {
     const ctx = canvas.current?.getContext('2d')
     if (!ctx) return
-    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, SIZE, SIZE)
+    ctx.fillStyle = col('canvas'); ctx.fillRect(0, 0, SIZE, SIZE)
     setEx(null); setInput(null)
   }, [])
   useEffect(clear, [clear])
@@ -78,7 +80,7 @@ export function DrawDemo() {
     const small = document.createElement('canvas')
     small.width = w; small.height = h
     const sctx = small.getContext('2d')!
-    sctx.fillStyle = '#000'; sctx.fillRect(0, 0, w, h)
+    sctx.fillStyle = col('canvas'); sctx.fillRect(0, 0, w, h)
     sctx.imageSmoothingQuality = 'high'
     if (box) sctx.drawImage(src, box[0], box[1], box[2], box[3], 0, 0, w, h)
     else sctx.drawImage(src, 0, 0, w, h)
@@ -130,7 +132,7 @@ export function DrawDemo() {
       }, 350)
     }).catch((e) => { setErr(`No se pudo abrir la cámara: ${e.message}`); setCam(false) })
     return () => { window.clearInterval(timer); stream?.getTracks().forEach((t) => t.stop()) }
-  }, [cam, invert, info])
+  }, [T, cam, invert, info])
 
   function pos(e: React.PointerEvent): [number, number] {
     const r = canvas.current!.getBoundingClientRect()
@@ -140,7 +142,7 @@ export function DrawDemo() {
     if (!drawing.current || cam) return
     const ctx = canvas.current!.getContext('2d')!
     const p = pos(e)
-    ctx.strokeStyle = e.buttons === 2 ? '#000' : '#fff'
+    ctx.strokeStyle = e.buttons === 2 ? col('canvas') : col('text')
     ctx.lineWidth = e.buttons === 2 ? brush * 2 : brush
     ctx.lineCap = ctx.lineJoin = 'round'
     ctx.beginPath(); ctx.moveTo(...(last.current ?? p)); ctx.lineTo(...p); ctx.stroke()
@@ -254,7 +256,7 @@ function Strip({ values }: { values: number[] }) {
   const max = Math.max(1e-6, ...values.map(Math.abs))
   return (
     <div className="strip" title={`${values.length} neuronas`}>
-      {values.map((v, i) => <span key={i} style={{ height: `${(100 * Math.abs(v)) / max}%`, background: v >= 0 ? '#fb923c' : '#60a5fa' }} />)}
+      {values.map((v, i) => <span key={i} style={{ height: `${(100 * Math.abs(v)) / max}%`, background: v >= 0 ? col('c2') : col('c1') }} />)}
     </div>
   )
 }

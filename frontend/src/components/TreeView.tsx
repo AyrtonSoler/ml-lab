@@ -1,4 +1,5 @@
 import { classColor, rgb } from './palette'
+import { col } from '../theme'
 
 export interface TreeNode {
   id: number; depth: number; leaf: boolean; samples: number; impurity: number
@@ -51,7 +52,7 @@ export function TreeView({ tree, classes }: { tree: TreeMsg | null; classes: str
           if (!child || !pos.has(child.id)) return null
           return (
             <g key={`${n.id}-${side}`}>
-              <line x1={cx(n)} y1={cy(n) + H} x2={cx(child)} y2={cy(child)} stroke="#334155" strokeWidth={1.4} />
+              <line x1={cx(n)} y1={cy(n) + H} x2={cx(child)} y2={cy(child)} stroke={col('axis')} strokeWidth={1.4} />
               <text x={(cx(n) + cx(child)) / 2 + (side ? 6 : -6)} y={(cy(n) + H + cy(child)) / 2}
                 textAnchor={side ? 'start' : 'end'} className="tree-edge">{side ? 'no' : 'sí'}</text>
             </g>
@@ -59,8 +60,8 @@ export function TreeView({ tree, classes }: { tree: TreeMsg | null; classes: str
         }))}
         {drawn.map((n) => {
           const k = classes && typeof n.prediction === 'string' ? classes.indexOf(n.prediction) : -1
-          const fill = n.leaf ? (k >= 0 ? rgb(classColor(k), 0.28) : '#1e293b') : '#0f172a'
-          const stroke = k >= 0 && n.leaf ? rgb(classColor(k)) : '#334155'
+          const fill = n.leaf ? (k >= 0 ? rgb(classColor(k), 0.28) : col('border')) : col('panel')
+          const stroke = k >= 0 && n.leaf ? rgb(classColor(k)) : col('axis')
           const x = cx(n) - W / 2, y = cy(n)
           return (
             <g key={n.id}>

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
-import { rgb, weightColor } from './palette'
+import { weightColor } from './palette'
+import { col, colA, useTheme } from '../theme'
 
 export interface LayerStats {
   shape: [number, number] // [out, in]
@@ -19,6 +20,7 @@ const MAX_DRAWN = 24 // neurons drawn per layer
 
 // The network as a graph: line color/opacity = weight sign/magnitude, neuron glow = mean |activation|.
 export function NetworkView({ weights, activations }: { weights: Weights | null; activations: Activations | null }) {
+  const T = useTheme()
   const canvas = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => {
@@ -54,19 +56,19 @@ export function NetworkView({ weights, activations }: { weights: Weights | null;
         const a = act ? act[j] / maxA : 0
         ctx.beginPath()
         ctx.arc(x, y, 7, 0, Math.PI * 2)
-        ctx.fillStyle = act ? rgb([52, 211, 153], 0.15 + 0.85 * a) : '#1f2937'
+        ctx.fillStyle = act ? colA(3, 0.15 + 0.85 * a) : col('grid')
         ctx.fill()
-        ctx.strokeStyle = act && act[j] < 1e-6 ? '#ef4444' : '#e5e7eb'
+        ctx.strokeStyle = act && act[j] < 1e-6 ? col('c8') : col('text')
         ctx.lineWidth = 1.2
         ctx.stroke()
       })
       if (sizes[li] > MAX_DRAWN) {
-        ctx.fillStyle = '#9ca3af'
+        ctx.fillStyle = col('muted')
         ctx.font = '11px system-ui'
         ctx.fillText(`+${sizes[li] - MAX_DRAWN}`, xs[li] - 10, H - 6)
       }
     })
-  }, [weights, activations])
+  }, [T, weights, activations])
 
   const dead = activations?.layers.map((l) => Math.round(l.dead_frac * 100))
   return (

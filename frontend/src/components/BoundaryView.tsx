@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
-import { CLASS_RGB, rgb } from './palette'
+import { classPalette, rgb } from './palette'
+import { col, hexToRgb, useTheme } from '../theme'
 
 export interface Dataset { x: [number, number][]; y: number[]; classes: number; extent: number }
 export interface Boundary { step: number; size: number; cls: number[]; conf: number[] }
@@ -8,12 +9,13 @@ const SIZE = 360
 
 // Decision regions (color = predicted class, opacity = confidence) with the training points on top.
 export function BoundaryView({ dataset, boundary }: { dataset: Dataset | null; boundary: Boundary | null }) {
+  const T = useTheme()
   const canvas = useRef<HTMLCanvasElement>(null)
   const grid = useRef<HTMLCanvasElement | null>(null)
 
   useEffect(() => {
     const ctx = canvas.current!.getContext('2d')!
-    ctx.fillStyle = '#0b1220'
+    ctx.fillStyle = col('canvas')
     ctx.fillRect(0, 0, SIZE, SIZE)
 
     if (boundary) {
@@ -24,16 +26,17 @@ export function BoundaryView({ dataset, boundary }: { dataset: Dataset | null; b
       g.height = n
       const gctx = g.getContext('2d')!
       const img = gctx.createImageData(n, n)
+      const bgc = hexToRgb(T.canvas)
       for (let i = 0; i < n * n; i++) {
-        const c = CLASS_RGB[boundary.cls[i] % CLASS_RGB.length]
+        const c = classPalette()[boundary.cls[i] % classPalette().length]
         const a = boundary.conf[i] / 255
-        img.data[i * 4] = c[0] * a + 11 * (1 - a)
-        img.data[i * 4 + 1] = c[1] * a + 18 * (1 - a)
-        img.data[i * 4 + 2] = c[2] * a + 32 * (1 - a)
+        img.data[i * 4] = c[0] * a + bgc[0] * (1 - a)
+        img.data[i * 4 + 1] = c[1] * a + bgc[1] * (1 - a)
+        img.data[i * 4 + 2] = c[2] * a + bgc[2] * (1 - a)
         img.data[i * 4 + 3] = 255
       }
       gctx.putImageData(img, 0, 0)
-      ctx.globalAlpha = 0.55
+      ctx.globalAlpha = T.dark ? 0.55 : 0.35
       ctx.imageSmoothingEnabled = true
       ctx.drawImage(g, 0, 0, SIZE, SIZE)
       ctx.globalAlpha = 1
@@ -46,14 +49,14 @@ export function BoundaryView({ dataset, boundary }: { dataset: Dataset | null; b
         const [px, py] = dataset.x[i]
         ctx.beginPath()
         ctx.arc(toPx(px), SIZE - toPx(py), 2.6, 0, Math.PI * 2)
-        ctx.fillStyle = rgb(CLASS_RGB[dataset.y[i] % CLASS_RGB.length])
+        ctx.fillStyle = rgb(classPalette()[dataset.y[i] % classPalette().length])
         ctx.fill()
         ctx.strokeStyle = 'rgba(0,0,0,0.6)'
         ctx.lineWidth = 0.8
         ctx.stroke()
       }
     }
-  }, [dataset, boundary])
+  }, [T, dataset, boundary])
 
   return (
     <figure className="panel-figure">

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { api, ApiError, type DatasetRow } from '../api'
-import { CLASS_RGB, rgb } from './palette'
+import { classPalette, rgb } from './palette'
+import { col, useTheme } from '../theme'
 
 const SIZE = 420
 const EXT = 1.2
@@ -13,6 +14,7 @@ const GENERATORS: [string, string][] = [
 ]
 
 export function Editor2D({ onCreated }: { onCreated: (ds: DatasetRow) => void }) {
+  const T = useTheme()
   const [mode, setMode] = useState<'draw' | 'generate'>('draw')
   const [points, setPoints] = useState<Pt[]>([])
   const [cls, setCls] = useState(0)
@@ -35,9 +37,9 @@ export function Editor2D({ onCreated }: { onCreated: (ds: DatasetRow) => void })
 
   useEffect(() => {
     const ctx = canvas.current!.getContext('2d')!
-    ctx.fillStyle = '#0b1220'
+    ctx.fillStyle = col('canvas')
     ctx.fillRect(0, 0, SIZE, SIZE)
-    ctx.strokeStyle = '#1f2937'
+    ctx.strokeStyle = col('grid')
     for (let k = -1; k <= 1; k += 0.5) {
       const p = toPx(k)
       ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, SIZE); ctx.stroke()
@@ -46,11 +48,11 @@ export function Editor2D({ onCreated }: { onCreated: (ds: DatasetRow) => void })
     for (const p of points) {
       ctx.beginPath()
       ctx.arc(toPx(p.x), SIZE - toPx(p.y), 3.5, 0, Math.PI * 2)
-      ctx.fillStyle = rgb(CLASS_RGB[p.label])
+      ctx.fillStyle = rgb(classPalette()[p.label % classPalette().length])
       ctx.fill()
       ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.stroke()
     }
-  }, [points])
+  }, [T, points])
 
   function toPx(v: number) { return ((v + EXT) / (2 * EXT)) * SIZE }
   function fromEvent(e: MouseEvent) {
@@ -85,7 +87,7 @@ export function Editor2D({ onCreated }: { onCreated: (ds: DatasetRow) => void })
     }
   }
 
-  const counts = CLASS_RGB.map((_, i) => points.filter((p) => p.label === i).length)
+  const counts = classPalette().map((_, i) => points.filter((p) => p.label === i).length)
   return (
     <div className="editor2d">
       <div className="tabs small-tabs">
@@ -102,7 +104,7 @@ export function Editor2D({ onCreated }: { onCreated: (ds: DatasetRow) => void })
             <div className="editor-side">
               <span className="muted small">Clase (teclas 1–5)</span>
               <div className="classpick">
-                {CLASS_RGB.map((c, i) => (
+                {classPalette().map((c, i) => (
                   <button key={i} className={`swatch ${cls === i ? 'active' : ''}`} style={{ background: rgb(c) }} onClick={() => setCls(i)}>
                     {i + 1}<small>{counts[i]}</small>
                   </button>

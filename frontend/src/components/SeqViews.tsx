@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api, type Generation } from '../api'
 import { Pixels } from './NetViews'
 import { viridis } from './palette'
+import { col, colA } from '../theme'
 
 /* ---------------------------------------------------------------------------------------------- messages */
 export interface ImageProbe { pixels: string; shape: number[] }
@@ -86,7 +87,7 @@ function TokenRow({ tokens, cell, active }: { tokens: (string | number)[]; cell:
 }
 
 const GATE_COLORS: Record<string, string> = {
-  entrada: '#34d399', olvido: '#f87171', salida: '#60a5fa', celda: '#facc15', reinicio: '#f472b6', 'actualización': '#a78bfa',
+  entrada: 'c3', olvido: 'c8', salida: 'c1', celda: 'c4', reinicio: 'c5', 'actualización': 'c7',
 }
 const GATE_HELP: Record<string, string> = {
   entrada: 'cuánto de lo nuevo se escribe', olvido: 'cuánto de la memoria se conserva (1 = todo)', salida: 'cuánto de la memoria se muestra',
@@ -104,15 +105,15 @@ function GatesChart({ gates, tokens, cell, arch }: { gates: Record<string, numbe
     <div>
       <h3>Compuertas de la {arch.toUpperCase()} <span className="muted small">(promedio de la primera capa en cada paso)</span></h3>
       <svg width={W} height={H} className="gates">
-        <line x1={0} x2={W} y1={y('', 0.5)} y2={y('', 0.5)} stroke="#334155" strokeDasharray="3 3" />
+        <line x1={0} x2={W} y1={y('', 0.5)} y2={y('', 0.5)} stroke={col('axis')} strokeDasharray="3 3" />
         {names.map((k) => (
-          <polyline key={k} fill="none" stroke={GATE_COLORS[k] ?? '#ccc'} strokeWidth={1.6}
+          <polyline key={k} fill="none" stroke={col(GATE_COLORS[k] ?? 'text')} strokeWidth={1.6}
             points={gates[k].map((v, i) => `${i * cell + cell / 2},${y(k, v)}`).join(' ')} />
         ))}
       </svg>
       {tokens && <TokenRow tokens={tokens} cell={cell} />}
       <div className="legend small">
-        {names.map((k) => <span key={k} title={GATE_HELP[k]}><i style={{ background: GATE_COLORS[k] }} />{k}{k === 'celda' ? ' (escala propia)' : ''}</span>)}
+        {names.map((k) => <span key={k} title={GATE_HELP[k]}><i style={{ background: col(GATE_COLORS[k]) }} />{k}{k === 'celda' ? ' (escala propia)' : ''}</span>)}
       </div>
     </div>
   )
@@ -189,7 +190,7 @@ function AttText({ tokens, map, t, row, onRow }: { tokens: (string | number)[]; 
         const w = row === null ? 0 : map[row * t + j] / 255
         return (
           <span key={j} onMouseEnter={() => onRow(j)} className={j === row ? 'query' : ''}
-            style={{ background: w > 0.01 ? `rgba(250, 204, 21, ${Math.min(1, 0.15 + w)})` : undefined }}
+            style={{ background: w > 0.01 ? colA(4, Math.min(1, 0.15 + w)) : undefined }}
             title={row === null ? '' : `${(100 * w).toFixed(1)} %`}>{showCh(ch)}</span>
         )
       })}
@@ -209,12 +210,12 @@ function AttSeries({ values, map, t, row, onRow }: { values: number[]; map: Uint
       const r = e.currentTarget.getBoundingClientRect()
       onRow(Math.min(t - 1, Math.max(0, Math.round((((e.clientX - r.left) / r.width) * W - P) / (W - 2 * P) * (t - 1)))))
     }}>
-      <polyline points={values.map((v, i) => `${x(i)},${y(v)}`).join(' ')} fill="none" stroke="#475569" strokeWidth={1.2} />
+      <polyline points={values.map((v, i) => `${x(i)},${y(v)}`).join(' ')} fill="none" stroke={col('axis')} strokeWidth={1.2} />
       {values.slice(0, t).map((v, j) => {
         const w = row === null ? 0 : map[row * t + j] / rowMax  // relative to the strongest point of this row
-        return <circle key={j} cx={x(j)} cy={y(v)} r={2 + 7 * Math.sqrt(w)} fill="#facc15" fillOpacity={row === null ? 0.25 : 0.15 + 0.85 * Math.sqrt(w)} />
+        return <circle key={j} cx={x(j)} cy={y(v)} r={2 + 7 * Math.sqrt(w)} fill={col('c4')} fillOpacity={row === null ? 0.25 : 0.15 + 0.85 * Math.sqrt(w)} />
       })}
-      {row !== null && <circle cx={x(row)} cy={y(values[row])} r={5} fill="none" stroke="#60a5fa" strokeWidth={2} />}
+      {row !== null && <circle cx={x(row)} cy={y(values[row])} r={5} fill="none" stroke={col('c1')} strokeWidth={2} />}
     </svg>
   )
 }
@@ -243,24 +244,24 @@ export function ForecastView({ msg }: { msg: ForecastMsg | null }) {
           const i = Math.round((((e.clientX - r.left) / r.width) * W - P) / (W - P - 8) * (n - 1))
           setHover(i >= 0 && i < n ? i : null)
         }}>
-        <rect x={x(hist - msg.window)} y={8} width={x(hist) - x(hist - msg.window)} height={H - 28} fill="#1e293b" />
+        <rect x={x(hist - msg.window)} y={8} width={x(hist) - x(hist - msg.window)} height={H - 28} fill={col('border')} />
         <text x={x(hist - msg.window) + 4} y={20} className="axis">ventana ({msg.window})</text>
-        <line x1={x(hist)} x2={x(hist)} y1={8} y2={H - 20} stroke="#475569" strokeDasharray="4 3" />
+        <line x1={x(hist)} x2={x(hist)} y1={8} y2={H - 20} stroke={col('axis')} strokeDasharray="4 3" />
         <text x={x(hist) + 4} y={20} className="axis">validación →</text>
         {[lo + pad, (lo + hi) / 2, hi - pad].map((v) => (
           <text key={v} x={2} y={y(v) + 4} className="axis">{fmt(v)}</text>
         ))}
-        <polyline points={line(msg.history, 0)} fill="none" stroke="#94a3b8" strokeWidth={1.3} />
-        <polyline points={line(msg.true, hist)} fill="none" stroke="#e2e8f0" strokeWidth={1.3} />
-        <polyline points={line(msg.one_step, hist)} fill="none" stroke="#34d399" strokeWidth={1.5} />
-        <polyline points={line(msg.rollout, hist)} fill="none" stroke="#f472b6" strokeWidth={1.8} strokeDasharray="5 3" />
-        {hover !== null && <line x1={x(hover)} x2={x(hover)} y1={8} y2={H - 20} stroke="#64748b" />}
+        <polyline points={line(msg.history, 0)} fill="none" stroke={col('axis')} strokeWidth={1.3} />
+        <polyline points={line(msg.true, hist)} fill="none" stroke={col('text')} strokeWidth={1.3} />
+        <polyline points={line(msg.one_step, hist)} fill="none" stroke={col('c3')} strokeWidth={1.5} />
+        <polyline points={line(msg.rollout, hist)} fill="none" stroke={col('c5')} strokeWidth={1.8} strokeDasharray="5 3" />
+        {hover !== null && <line x1={x(hover)} x2={x(hover)} y1={8} y2={H - 20} stroke={col('axis')} />}
       </svg>
       <div className="legend small">
-        <span><i style={{ background: '#94a3b8' }} />historia</span>
-        <span><i style={{ background: '#e2e8f0' }} />valor real</span>
-        <span title="Con los valores reales de la ventana, predice solo el siguiente"><i style={{ background: '#34d399' }} />un paso adelante</span>
-        <span title="Predice, se alimenta de su propia predicción y sigue: los errores se acumulan"><i style={{ background: '#f472b6' }} />autoregresivo (sus propias predicciones)</span>
+        <span><i style={{ background: col('axis') }} />historia</span>
+        <span><i style={{ background: col('text') }} />valor real</span>
+        <span title="Con los valores reales de la ventana, predice solo el siguiente"><i style={{ background: col('c3') }} />un paso adelante</span>
+        <span title="Predice, se alimenta de su propia predicción y sigue: los errores se acumulan"><i style={{ background: col('c5') }} />autoregresivo (sus propias predicciones)</span>
         <span className="muted">
           {hover !== null && (at !== null && at >= 0
             ? `t=${msg.start + hover} · real ${fmt(msg.true[at])} · 1 paso ${fmt(msg.one_step[at])} · autoreg. ${fmt(msg.rollout[at])}`
@@ -282,7 +283,7 @@ export function EmbeddingView({ msg }: { msg: EmbeddingMsg | null }) {
   const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
   const sx = (v: number) => P + ((v - x0) / (x1 - x0 || 1)) * (W - 2 * P)
   const sy = (v: number) => H - P - ((v - y0) / (y1 - y0 || 1)) * (H - 2 * P)
-  const color = (ch: string) => (/[0-9]/.test(ch) ? '#60a5fa' : /[a-záéíóúñü]/.test(ch) ? '#34d399' : /[A-ZÁÉÍÓÚÑÜ]/.test(ch) ? '#facc15' : /\s/.test(ch) ? '#94a3b8' : '#f472b6')
+  const color = (ch: string) => (/[0-9]/.test(ch) ? col('c1') : /[a-záéíóúñü]/.test(ch) ? col('c3') : /[A-ZÁÉÍÓÚÑÜ]/.test(ch) ? col('c4') : /\s/.test(ch) ? col('axis') : col('c5'))
   return (
     <div>
       <svg viewBox={`0 0 ${W} ${H}`} className="embedding">
@@ -291,8 +292,8 @@ export function EmbeddingView({ msg }: { msg: EmbeddingMsg | null }) {
         ))}
       </svg>
       <div className="legend small">
-        <span><i style={{ background: '#60a5fa' }} />dígitos</span><span><i style={{ background: '#34d399' }} />minúsculas</span>
-        <span><i style={{ background: '#facc15' }} />mayúsculas</span><span><i style={{ background: '#f472b6' }} />símbolos</span>
+        <span><i style={{ background: col('c1') }} />dígitos</span><span><i style={{ background: col('c3') }} />minúsculas</span>
+        <span><i style={{ background: col('c4') }} />mayúsculas</span><span><i style={{ background: col('c5') }} />símbolos</span>
       </div>
     </div>
   )

@@ -14,11 +14,12 @@ import {
   type AttentionMsg, type EmbeddingMsg, type ForecastMsg, type GenerateMsg, type HiddenMsg,
 } from '../components/SeqViews'
 import { describeError } from './Nets'
+import { col } from '../theme'
 
 const CHANNELS = ['hidden', 'attention', 'forecast', 'generate', 'embedding']
 const ACTIVE = new Set(['queued', 'running', 'paused', 'waiting-gpu'])
 const COLORS: Record<string, string> = {
-  train_loss: '#f87171', val_loss: '#fb923c', train_bpc: '#f87171', val_bpc: '#fb923c', val_acc: '#34d399', val_rmse: '#34d399',
+  train_loss: 'c8', val_loss: 'c2', train_bpc: 'c8', val_bpc: 'c2', val_acc: 'c3', val_rmse: 'c3',
 }
 const HIDDEN = new Set(['epoch', 'elapsed', 'lr', 'grad_norm'])
 type Mode = 'text' | 'forecast' | 'rows'
@@ -456,7 +457,7 @@ function SeqReport({ report }: { report: Record<string, any> }) {
 
 function seriesFor(keys: string[]): Series[] {
   return keys.filter((k) => k !== 'step' && !HIDDEN.has(k)).map((k, i) => ({
-    key: k, label: k.replace(/_/g, ' '), color: COLORS[k] ?? ['#facc15', '#22d3ee', '#f472b6'][i % 3],
+    key: k, label: k.replace(/_/g, ' '), color: COLORS[k] ?? [col('c4'), col('c6'), col('c5')][i % 3],
     scale: /(acc|rmse)$/.test(k) ? 'y2' : undefined,
   }))
 }

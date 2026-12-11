@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import type { InferRow } from '../api'
 import { LAYER_INFO, fmtParams, fmtShape } from './LayerEditor'
 import { viridis } from './palette'
+import { col } from '../theme'
 
 /* ---------------------------------------------------------------------------------------------- types */
 export interface Hist { min: number; max: number; counts: number[] }
@@ -68,7 +69,7 @@ export function ArchView({ rows, input, stats, selected, onSelect }: {
         const isHead = r.type === 'head'
         return (
           <button key={r.path} className={`arch-block${selected === n ? ' sel' : ''}`} disabled={isHead}
-            style={{ height: h(sizes[i + 1]), borderColor: info.color }}
+            style={{ height: h(sizes[i + 1]), borderColor: col(info.color) }}
             onClick={() => onSelect(n)}
             title={`${info.name} → ${fmtShape(r.shape)} · ${fmtParams(r.params)} parámetros${a ? `\nmuertas ${(100 * dead).toFixed(0)} %` : ''}${a?.saturated !== undefined ? ` · saturadas ${(100 * sat).toFixed(0)} %` : ''}`}>
             {dead > 0.01 && <i className="tint dead" style={{ height: `${100 * dead}%` }} />}
@@ -124,8 +125,8 @@ export function LayerDetail({ stats, path }: { stats: LayersMsg | null; path: st
     <div className="layer-detail">
       {l ? (
         <div className="grid2">
-          <div><h3>Pesos {fmtShape(l.shape)}</h3><MiniHist h={l.w} color="#60a5fa" /></div>
-          <div><h3>Gradientes</h3><MiniHist h={l.g} color="#f87171" /></div>
+          <div><h3>Pesos {fmtShape(l.shape)}</h3><MiniHist h={l.w} color={col('c1')} /></div>
+          <div><h3>Gradientes</h3><MiniHist h={l.g} color={col('c8')} /></div>
         </div>
       ) : <p className="muted small">Esta capa no tiene pesos.</p>}
       <table className="metrics">

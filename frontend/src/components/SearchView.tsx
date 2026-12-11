@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { LiveChart, type Series } from './LiveChart'
+import { col } from '../theme'
 
 export interface TrialRec {
   n: number; params: Record<string, number | string>; state: string; curve: (number | null)[]; value: number | null
@@ -11,9 +12,9 @@ export interface TrialsMsg {
 }
 
 const STATE: Record<string, { name: string; color: string }> = {
-  complete: { name: 'completa', color: '#34d399' }, pruned: { name: 'cortada', color: '#64748b' },
-  running: { name: 'en curso', color: '#60a5fa' }, diverged: { name: 'divergió', color: '#f87171' },
-  invalid: { name: 'inválida', color: '#f87171' },
+  complete: { name: 'completa', color: 'c3' }, pruned: { name: 'cortada', color: 'axis' },
+  running: { name: 'en curso', color: 'c1' }, diverged: { name: 'divergió', color: 'c8' },
+  invalid: { name: 'inválida', color: 'c8' },
 }
 const PARAM_NAMES: Record<string, string> = {
   lr: 'learning rate', weight_decay: 'weight decay', dropout: 'dropout', width: 'ancho',
@@ -34,7 +35,7 @@ export function SearchView({ msg, onApply }: { msg: TrialsMsg; onApply?: (t: Tri
     for (const t of shown) {
       c[`t${t.n}`] = c.step.map((_, i) => t.curve[i] ?? null)
       const best = t.n === msg.best
-      s.push({ key: `t${t.n}`, label: `#${t.n}`, color: best ? '#facc15' : STATE[t.state]?.color ?? '#94a3b8', width: best ? 3 : 1 })
+      s.push({ key: `t${t.n}`, label: `#${t.n}`, color: best ? col('c4') : STATE[t.state]?.color ?? col('axis'), width: best ? 3 : 1 })
     }
     return { cols: c, series: s }
   }, [msg.trials, msg.best, msg.epochs])
@@ -75,7 +76,7 @@ export function SearchView({ msg, onApply }: { msg: TrialsMsg; onApply?: (t: Tri
           {sorted.map((t) => (
             <tr key={t.n} className={t.n === msg.best ? 'best' : ''}>
               <td>{t.n}</td>
-              <td style={{ color: STATE[t.state]?.color }} title={t.error ?? ''}>{STATE[t.state]?.name ?? t.state}</td>
+              <td style={{ color: col(STATE[t.state]?.color ?? 'muted') }} title={t.error ?? ''}>{STATE[t.state]?.name ?? t.state}</td>
               <td>{t.value?.toFixed(4) ?? '—'}</td>
               <td>{t[msg.metric] != null ? (msg.metric === 'val_acc' ? `${(100 * t[msg.metric]!).toFixed(1)} %` : t[msg.metric]!.toFixed(3)) : '—'}</td>
               {keys.map((k) => <td key={k}>{t.params[k] !== undefined ? fmt(t.params[k]) : ''}</td>)}

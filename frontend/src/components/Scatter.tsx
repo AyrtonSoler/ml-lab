@@ -1,13 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../api'
 import { fmt } from './DataTable'
-import { CLASS_RGB, rgb } from './palette'
+import { classPalette, rgb } from './palette'
+import { col, colA, useTheme } from '../theme'
 
 const W = 560
 const H = 440
 const PAD = 44
-const EXTRA = [[167, 139, 250], [45, 212, 191], [248, 113, 113], [163, 230, 53], [148, 163, 184]] as [number, number, number][]
-const COLORS = [...CLASS_RGB, ...EXTRA]
 
 // Continuous color ramp (dark blue -> teal -> yellow).
 function ramp(t: number): string {
@@ -20,6 +19,7 @@ function ramp(t: number): string {
 }
 
 export function Scatter({ id, numeric, all, defaultColor }: { id: string; numeric: string[]; all: string[]; defaultColor?: string | null }) {
+  const T = useTheme()
   const [x, setX] = useState(numeric[0] ?? '')
   const [y, setY] = useState(numeric[1] ?? numeric[0] ?? '')
   const [color, setColor] = useState(defaultColor ?? '')
@@ -46,8 +46,8 @@ export function Scatter({ id, numeric, all, defaultColor }: { id: string; numeri
     const sx = (v: number) => PAD + ((v - x0) / (x1 - x0 || 1)) * (W - 2 * PAD)
     const sy = (v: number) => H - PAD - ((v - y0) / (y1 - y0 || 1)) * (H - 2 * PAD)
 
-    ctx.strokeStyle = '#374151'
-    ctx.fillStyle = '#9ca3af'
+    ctx.strokeStyle = col('grid')
+    ctx.fillStyle = col('muted')
     ctx.font = '11px system-ui'
     for (let k = 0; k <= 4; k++) {
       const vx = x0 + ((x1 - x0) * k) / 4
@@ -58,22 +58,22 @@ export function Scatter({ id, numeric, all, defaultColor }: { id: string; numeri
       ctx.fillText(fmt(+vy.toPrecision(3)), 4, sy(vy) + 4)
     }
 
-    const col = data.color
+    const cc = data.color
     let cmin = 0, cmax = 1
-    if (col?.kind === 'continuous') {
-      const v = col.values.filter((c): c is number => c !== null)
+    if (cc?.kind === 'continuous') {
+      const v = cc.values.filter((c): c is number => c !== null)
       cmin = Math.min(...v); cmax = Math.max(...v)
     }
     const r = data.x.length > 3000 ? 1.6 : 2.6
     for (let i = 0; i < data.x.length; i++) {
       const px = data.x[i], py = data.y[i]
       if (px === null || py === null) continue
-      if (!col) ctx.fillStyle = 'rgba(96,165,250,0.7)'
-      else if (col.kind === 'categorical') ctx.fillStyle = col.values[i] < 0 ? '#6b7280' : rgb(COLORS[col.values[i] % COLORS.length], 0.8)
-      else ctx.fillStyle = col.values[i] === null ? '#6b7280' : ramp(((col.values[i] as number) - cmin) / (cmax - cmin || 1))
+      if (!cc) ctx.fillStyle = colA(1, 0.7)
+      else if (cc.kind === 'categorical') ctx.fillStyle = cc.values[i] < 0 ? col('axis') : rgb(classPalette()[cc.values[i] % classPalette().length], 0.8)
+      else ctx.fillStyle = cc.values[i] === null ? col('axis') : ramp(((cc.values[i] as number) - cmin) / (cmax - cmin || 1))
       ctx.beginPath(); ctx.arc(sx(px), sy(py), r, 0, Math.PI * 2); ctx.fill()
     }
-  }, [data])
+  }, [T, data])
 
   return (
     <div className="scatter">
@@ -89,7 +89,7 @@ export function Scatter({ id, numeric, all, defaultColor }: { id: string; numeri
       {data && (
         <div className="legend">
           {data.color?.kind === 'categorical' && data.color.categories.slice(0, 12).map((c, i) => (
-            <span key={c}><i style={{ background: rgb(COLORS[i % COLORS.length]) }} />{c}</span>
+            <span key={c}><i style={{ background: rgb(classPalette()[i % classPalette().length]) }} />{c}</span>
           ))}
           {data.color?.kind === 'continuous' && <span className="ramp">bajo <i className="ramp-bar" /> alto ({color})</span>}
           <small className="muted">{data.x.length < data.total ? `muestra de ${data.x.length.toLocaleString()} de ${data.total.toLocaleString()} filas` : `${data.total.toLocaleString()} filas`}</small>
@@ -111,7 +111,7 @@ export function CorrHeatmap({ columns, matrix }: { columns: string[]; matrix: (n
           <span key={`h${i}`} className="corr-rowhead" title={columns[i]}>{columns[i]}</span>,
           ...row.map((v, j) => {
             const a = v === null ? 0 : Math.abs(v)
-            const bg = v === null ? '#1f2937' : v >= 0 ? `rgba(96,165,250,${a})` : `rgba(251,146,60,${a})`
+            const bg = v === null ? col('grid') : v >= 0 ? colA(1, a) : colA(8, a)
             return <span key={`${i}-${j}`} className="corr-cell" style={{ background: bg, width: cell, height: cell }}
               title={`${columns[i]} × ${columns[j]}: ${v === null ? '—' : v.toFixed(3)}`}>
               {cell >= 34 && v !== null ? v.toFixed(1) : ''}

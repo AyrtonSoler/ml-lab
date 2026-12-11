@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { classColor, rgb, viridis } from './palette'
+import { col, hexToRgb, useTheme } from '../theme'
 
 // 2D view of a classic run: decision regions / regression heatmap / 1D curve, the data points, clusters with
 // their centroids, support vectors, or an embedding (PCA, t-SNE, UMAP). Everything is drawn on one canvas.
@@ -31,12 +32,13 @@ export function ClassicView({ points, boundary, clusters, overlay, embedding }: 
   points: PointsMsg | null; boundary: BoundaryMsg | null; clusters: ClustersMsg | null
   overlay: OverlayMsg | null; embedding: EmbeddingMsg | null
 }) {
+  const T = useTheme()
   const canvas = useRef<HTMLCanvasElement>(null)
   const off = useRef<HTMLCanvasElement | null>(null)
 
   useEffect(() => {
     const ctx = canvas.current!.getContext('2d')!
-    ctx.fillStyle = '#0b1220'
+    ctx.fillStyle = col('canvas')
     ctx.fillRect(0, 0, SIZE, SIZE)
 
     if (embedding) {
@@ -64,6 +66,7 @@ export function ClassicView({ points, boundary, clusters, overlay, embedding }: 
       g.width = n; g.height = n
       const gctx = g.getContext('2d')!
       const img = gctx.createImageData(n, n)
+      const bgc = hexToRgb(T.canvas)
       for (let i = 0; i < n * n; i++) {
         let c: [number, number, number]
         let a = 1
@@ -74,13 +77,13 @@ export function ClassicView({ points, boundary, clusters, overlay, embedding }: 
           const raw = boundary.vmin! + (boundary.value![i] / 255) * (boundary.vmax! - boundary.vmin!)
           c = viridis(norm(raw))
         }
-        img.data[i * 4] = c[0] * a + 11 * (1 - a)
-        img.data[i * 4 + 1] = c[1] * a + 18 * (1 - a)
-        img.data[i * 4 + 2] = c[2] * a + 32 * (1 - a)
+        img.data[i * 4] = c[0] * a + bgc[0] * (1 - a)
+        img.data[i * 4 + 1] = c[1] * a + bgc[1] * (1 - a)
+        img.data[i * 4 + 2] = c[2] * a + bgc[2] * (1 - a)
         img.data[i * 4 + 3] = 255
       }
       gctx.putImageData(img, 0, 0)
-      ctx.globalAlpha = 0.5
+      ctx.globalAlpha = T.dark ? 0.5 : 0.35
       ctx.imageSmoothingEnabled = true
       ctx.drawImage(g, 0, 0, SIZE, SIZE)
       ctx.globalAlpha = 1
@@ -97,7 +100,7 @@ export function ClassicView({ points, boundary, clusters, overlay, embedding }: 
         const hollow = s.split !== 'train'
         for (let i = 0; i < s.x.length; i++) {
           const lab = s.label?.[i]
-          const color = lab === undefined || lab === null ? '#94a3b8'
+          const color = lab === undefined || lab === null ? col('axis')
             : points.task === 'classification' ? rgb(classColor(lab)) : rgb(viridis(norm(lab)))
           dot(ctx, px(s.x[i]), py(s.y[i]), color, 2.6, hollow)
         }
@@ -111,20 +114,20 @@ export function ClassicView({ points, boundary, clusters, overlay, embedding }: 
         const X = px(x), Y = py(boundary.curve!.y[i])
         if (i === 0) ctx.moveTo(X, Y); else ctx.lineTo(X, Y)
       })
-      ctx.strokeStyle = '#fbbf24'
+      ctx.strokeStyle = col('warn')
       ctx.lineWidth = 2.5
       ctx.stroke()
     }
 
     // ---- support vectors
     if (overlay) {
-      ctx.strokeStyle = 'rgba(255,255,255,0.85)'
+      ctx.strokeStyle = col('text')
       ctx.lineWidth = 1.2
       for (const [x, y] of overlay.points) {
         ctx.beginPath(); ctx.arc(px(x), py(y), 5, 0, Math.PI * 2); ctx.stroke()
       }
     }
-  }, [points, boundary, clusters, overlay, embedding])
+  }, [T, points, boundary, clusters, overlay, embedding])
 
   return (
     <figure className="panel-figure">
@@ -150,7 +153,7 @@ function drawEmbedding(ctx: CanvasRenderingContext2D, e: EmbeddingMsg) {
   if (e.labels && e.task === 'regression') for (const v of e.labels) { lmin = Math.min(lmin, v); lmax = Math.max(lmax, v) }
   for (let i = 0; i < e.x.length; i++) {
     const lab = e.labels?.[i]
-    const color = lab === undefined || lab === null ? '#94a3b8'
+    const color = lab === undefined || lab === null ? col('axis')
       : e.task === 'classification' ? rgb(classColor(lab)) : rgb(viridis((lab - lmin) / (lmax - lmin || 1)))
     dot(ctx, px(e.x[i]), py(e.y[i]), color, 2.2)
   }
@@ -168,9 +171,9 @@ function dot(ctx: CanvasRenderingContext2D, x: number, y: number, color: string,
 }
 
 function cross(ctx: CanvasRenderingContext2D, x: number, y: number) {
-  ctx.strokeStyle = '#000'; ctx.lineWidth = 5
+  ctx.strokeStyle = col('canvas'); ctx.lineWidth = 5
   ctx.beginPath(); ctx.moveTo(x - 7, y - 7); ctx.lineTo(x + 7, y + 7); ctx.moveTo(x + 7, y - 7); ctx.lineTo(x - 7, y + 7); ctx.stroke()
-  ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5
+  ctx.strokeStyle = col('text'); ctx.lineWidth = 2.5
   ctx.beginPath(); ctx.moveTo(x - 7, y - 7); ctx.lineTo(x + 7, y + 7); ctx.moveTo(x + 7, y - 7); ctx.lineTo(x - 7, y + 7); ctx.stroke()
 }
 

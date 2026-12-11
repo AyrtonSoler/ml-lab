@@ -8,8 +8,8 @@ const CHANNELS = ['dataset', 'boundary', 'weights', 'activations']
 const ACTIVE = new Set(['queued', 'running', 'paused'])
 
 const LOSS_SERIES: Series[] = [
-  { key: 'loss', label: 'pérdida', color: '#f87171' },
-  { key: 'acc', label: 'exactitud', color: '#34d399', scale: 'y2' },
+  { key: 'loss', label: 'pérdida', color: 'c8' },
+  { key: 'acc', label: 'exactitud', color: 'c3', scale: 'y2' },
 ]
 
 interface Form {

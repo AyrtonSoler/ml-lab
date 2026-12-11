@@ -5,6 +5,7 @@ import { ACTIVE, useRuns } from '../useRun'
 import { LiveChart, type Series } from './LiveChart'
 import { RunActions } from './RunActions'
 import { SchemaForm, schemaDefaults } from './SchemaForm'
+import { col, colA, useTheme } from '../theme'
 
 /* ---------------------------------------------------------------------------------------------- types */
 interface Frame { s: any; a: number; out: number[]; acts: number[][]; obs: number[]; v?: number; r: number }
@@ -32,13 +33,13 @@ const PRESETS: Record<string, Record<string, Record<string, unknown>>> = {
 }
 const COMMON = ['steps', 'lr', 'gamma', 'activation', 'batch_size']
 const HIDE = new Set(['env', 'algo', 'hidden', 'seed', 'threads', 'replay_every'])
-const COLORS: Record<string, string> = { episode_return: '#34d399', best: '#34d399', mean: '#facc15', worst: '#f87171', loss: '#f87171', value_loss: '#fb923c', epsilon: '#a78bfa', entropy: '#a78bfa' }
+const COLORS: Record<string, string> = { episode_return: 'c3', best: 'c3', mean: 'c4', worst: 'c8', loss: 'c8', value_loss: 'c2', epsilon: 'c7', entropy: 'c7' }
 
 function seriesFor(keys: string[]): Series[] {
   const show = ['episode_return', 'best', 'mean', 'worst', 'epsilon', 'entropy']
   return keys.filter((k) => show.includes(k)).map((k) => ({
     key: k, label: { episode_return: 'recompensa por partida', best: 'mejor', mean: 'promedio', worst: 'peor', epsilon: 'ε (exploración)', entropy: 'entropía' }[k] ?? k,
-    color: COLORS[k] ?? '#22d3ee', scale: k === 'epsilon' || k === 'entropy' ? 'y2' : undefined,
+    color: COLORS[k] ?? col('c6'), scale: k === 'epsilon' || k === 'entropy' ? 'y2' : undefined,
   }))
 }
 
@@ -220,7 +221,7 @@ function Replay({ ep, live }: { ep: Episode; live: boolean }) {
 
 function Bar({ v, max }: { v: number; max: number }) {
   const t = Math.max(-1, Math.min(1, v / (max || 1)))
-  return <span className="sbar"><i style={{ left: t >= 0 ? '50%' : `${50 + 50 * t}%`, width: `${50 * Math.abs(t)}%`, background: t >= 0 ? '#fb923c' : '#60a5fa' }} /></span>
+  return <span className="sbar"><i style={{ left: t >= 0 ? '50%' : `${50 + 50 * t}%`, width: `${50 * Math.abs(t)}%`, background: t >= 0 ? col('c2') : col('c1') }} /></span>
 }
 
 function Neurons({ values }: { values: number[] }) {
@@ -229,52 +230,53 @@ function Neurons({ values }: { values: number[] }) {
     <div className="neurons">
       {values.map((v, k) => {
         const t = v / max
-        return <span key={k} title={v.toFixed(3)} style={{ background: t >= 0 ? `rgba(251,146,60,${Math.abs(t)})` : `rgba(96,165,250,${Math.abs(t)})` }} />
+        return <span key={k} title={v.toFixed(3)} style={{ background: t >= 0 ? colA(8, Math.abs(t)) : colA(1, Math.abs(t)) }} />
       })}
     </div>
   )
 }
 
 function GameCanvas({ env, meta, s }: { env: string; meta: any; s: any }) {
+  const T = useTheme()
   const ref = useRef<HTMLCanvasElement>(null)
   const W = 360, H = 270
   useEffect(() => {
     const ctx = ref.current!.getContext('2d')!
-    ctx.fillStyle = '#0b1220'; ctx.fillRect(0, 0, W, H)
+    ctx.fillStyle = col('canvas'); ctx.fillRect(0, 0, W, H)
     if (env === 'pendulo') {
       const sx = (x: number) => W / 2 + (x / meta.x_limit) * (W / 2 - 30)
       const y = H - 60
-      ctx.strokeStyle = '#334155'; ctx.lineWidth = 2
+      ctx.strokeStyle = col('axis'); ctx.lineWidth = 2
       ctx.beginPath(); ctx.moveTo(sx(-meta.x_limit), y + 14); ctx.lineTo(sx(meta.x_limit), y + 14); ctx.stroke()
-      ctx.fillStyle = '#f87171'
+      ctx.fillStyle = col('c8')
       for (const lim of [-meta.x_limit, meta.x_limit]) ctx.fillRect(sx(lim) - 1, y - 10, 3, 28)
       const cx = sx(s.x)
-      ctx.fillStyle = '#60a5fa'; ctx.fillRect(cx - 26, y - 8, 52, 20)
+      ctx.fillStyle = col('c1'); ctx.fillRect(cx - 26, y - 8, 52, 20)
       const len = 120
       const danger = Math.min(1, Math.abs(s.th) / meta.angle_limit)
       ctx.strokeStyle = `rgb(${250}, ${204 - 120 * danger}, ${21 + 50 * danger})`; ctx.lineWidth = 7; ctx.lineCap = 'round'
       ctx.beginPath(); ctx.moveTo(cx, y - 8); ctx.lineTo(cx + len * Math.sin(s.th), y - 8 - len * Math.cos(s.th)); ctx.stroke()
     } else if (env === 'serpiente') {
       const n = meta.n, c = Math.floor(Math.min(W, H) / n), ox = (W - c * n) / 2, oy = (H - c * n) / 2
-      ctx.strokeStyle = '#1e293b'; ctx.strokeRect(ox, oy, c * n, c * n)
-      ctx.fillStyle = '#f472b6'
+      ctx.strokeStyle = col('border'); ctx.strokeRect(ox, oy, c * n, c * n)
+      ctx.fillStyle = col('c5')
       ctx.beginPath(); ctx.arc(ox + s.food[0] * c + c / 2, oy + s.food[1] * c + c / 2, c / 2.6, 0, Math.PI * 2); ctx.fill()
       s.body.forEach((p: number[], k: number) => {
-        ctx.fillStyle = k === 0 ? '#34d399' : `rgba(52, 211, 153, ${0.85 - 0.5 * (k / s.body.length)})`
+        ctx.fillStyle = k === 0 ? col('c3') : colA(3, 0.85 - 0.5 * (k / s.body.length))
         ctx.fillRect(ox + p[0] * c + 1, oy + p[1] * c + 1, c - 2, c - 2)
       })
-      ctx.fillStyle = '#e2e8f0'; ctx.font = '13px ui-monospace, monospace'; ctx.fillText(`comida: ${s.score}`, 8, 16)
+      ctx.fillStyle = col('text'); ctx.font = '13px ui-monospace, monospace'; ctx.fillText(`comida: ${s.score}`, 8, 16)
     } else {
       const c = Math.floor(Math.min(W / meta.w, H / meta.h)), ox = (W - c * meta.w) / 2, oy = (H - c * meta.h) / 2
-      ctx.strokeStyle = '#1e293b'; ctx.strokeRect(ox, oy, c * meta.w, c * meta.h)
+      ctx.strokeStyle = col('border'); ctx.strokeRect(ox, oy, c * meta.w, c * meta.h)
       for (const [x, y, k] of s.items) {
-        ctx.fillStyle = k > 0 ? '#34d399' : '#94a3b8'
+        ctx.fillStyle = k > 0 ? col('c3') : col('axis')
         if (k > 0) { ctx.beginPath(); ctx.arc(ox + x * c + c / 2, oy + y * c + c / 2, c / 2.8, 0, Math.PI * 2); ctx.fill() } else ctx.fillRect(ox + x * c + c * 0.2, oy + y * c + c * 0.2, c * 0.6, c * 0.6)
       }
-      ctx.fillStyle = '#facc15'; ctx.fillRect(ox + s.x * c + 2, oy + (meta.h - 1) * c + c * 0.35, c - 4, c * 0.5)
-      ctx.fillStyle = '#e2e8f0'; ctx.font = '13px ui-monospace, monospace'; ctx.fillText(`puntos: ${s.score}`, 8, 16)
+      ctx.fillStyle = col('c4'); ctx.fillRect(ox + s.x * c + 2, oy + (meta.h - 1) * c + c * 0.35, c - 4, c * 0.5)
+      ctx.fillStyle = col('text'); ctx.font = '13px ui-monospace, monospace'; ctx.fillText(`puntos: ${s.score}`, 8, 16)
     }
-  }, [env, meta, s])
+  }, [T, env, meta, s])
   return <canvas ref={ref} width={W} height={H} className="game" />
 }
 
@@ -283,7 +285,7 @@ function PopulationView({ pop }: { pop: Population }) {
   return (
     <div className="population">
       {pop.fitness.map((f, k) => (
-        <span key={k} title={`#${k + 1}: ${f}`} style={{ height: `${Math.max(2, (100 * Math.max(0, f)) / max)}%`, background: k < pop.elites ? '#34d399' : '#475569' }} />
+        <span key={k} title={`#${k + 1}: ${f}`} style={{ height: `${Math.max(2, (100 * Math.max(0, f)) / max)}%`, background: k < pop.elites ? col('c3') : col('axis') }} />
       ))}
     </div>
   )

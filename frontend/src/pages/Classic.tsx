@@ -16,7 +16,7 @@ const FAMILIES: Record<string, string> = {
   regression: 'Regresión', classification: 'Clasificación', supervised: 'Clasificación y regresión',
   clustering: 'Clustering', dimred: 'Reducción de dimensión',
 }
-const SERIES_COLORS = ['#f87171', '#fb923c', '#60a5fa', '#34d399', '#a78bfa', '#facc15', '#22d3ee', '#f472b6']
+const SERIES_COLORS = ['c8', 'c2', 'c1', 'c3', 'c7', 'c4', 'c6', 'c5']
 const SCORE_KEYS = /(acc|r2|explained|cumulative|auc|f1)$/
 
 type Cols = { step: number[]; [k: string]: (number | null)[] }

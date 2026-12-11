@@ -1,4 +1,5 @@
 import type { Activation, InferResult, InferRow, NetGraph, NetLayer } from '../api'
+import { col } from '../theme'
 
 // Layer-stack editor: networks here are sequential with optional residual blocks, so an ordered list of cards
 // (with nested cards for residual blocks) is clearer than a free node graph. Shapes and parameter counts come
@@ -7,16 +8,16 @@ import type { Activation, InferResult, InferRow, NetGraph, NetLayer } from '../a
 const ACTS: Activation[] = ['relu', 'leaky_relu', 'gelu', 'silu', 'tanh', 'sigmoid', 'elu', 'softplus', 'none']
 
 export const LAYER_INFO: Record<string, { name: string; color: string; hint: string }> = {
-  dense: { name: 'Densa', color: '#60a5fa', hint: 'Cada neurona combina todas las entradas: y = act(Wx + b)' },
-  conv: { name: 'Convolución', color: '#34d399', hint: 'Filtros que recorren la imagen y detectan patrones locales' },
-  pool: { name: 'Pooling', color: '#a78bfa', hint: 'Reduce el tamaño quedándose con el máximo o el promedio de cada ventana' },
-  globalpool: { name: 'Pooling global', color: '#a78bfa', hint: 'Un valor por canal: promedio (o máximo) de todo el mapa' },
-  batchnorm: { name: 'BatchNorm', color: '#fbbf24', hint: 'Normaliza las activaciones del lote: entrena más estable y rápido' },
-  dropout: { name: 'Dropout', color: '#f87171', hint: 'Apaga neuronas al azar al entrenar: regulariza contra el sobreajuste' },
-  flatten: { name: 'Flatten', color: '#94a3b8', hint: 'Convierte la imagen (canales × alto × ancho) en un vector' },
-  activation: { name: 'Activación', color: '#f472b6', hint: 'Función no lineal aplicada a cada valor' },
-  residual: { name: 'Bloque residual', color: '#22d3ee', hint: 'Suma la entrada a la salida (atajo): permite redes profundas' },
-  head: { name: 'Salida', color: '#e5e7eb', hint: 'Capa densa final: una neurona por clase (o una para regresión)' },
+  dense: { name: 'Densa', color: 'c1', hint: 'Cada neurona combina todas las entradas: y = act(Wx + b)' },
+  conv: { name: 'Convolución', color: 'c3', hint: 'Filtros que recorren la imagen y detectan patrones locales' },
+  pool: { name: 'Pooling', color: 'c7', hint: 'Reduce el tamaño quedándose con el máximo o el promedio de cada ventana' },
+  globalpool: { name: 'Pooling global', color: 'c7', hint: 'Un valor por canal: promedio (o máximo) de todo el mapa' },
+  batchnorm: { name: 'BatchNorm', color: 'warn', hint: 'Normaliza las activaciones del lote: entrena más estable y rápido' },
+  dropout: { name: 'Dropout', color: 'c8', hint: 'Apaga neuronas al azar al entrenar: regulariza contra el sobreajuste' },
+  flatten: { name: 'Flatten', color: 'axis', hint: 'Convierte la imagen (canales × alto × ancho) en un vector' },
+  activation: { name: 'Activación', color: 'c5', hint: 'Función no lineal aplicada a cada valor' },
+  residual: { name: 'Bloque residual', color: 'c6', hint: 'Suma la entrada a la salida (atajo): permite redes profundas' },
+  head: { name: 'Salida', color: 'text', hint: 'Capa densa final: una neurona por clase (o una para regresión)' },
 }
 
 const DEFAULTS: Record<string, NetLayer> = {
@@ -82,7 +83,7 @@ export function LayerEditor({ graph, onChange, infer }: {
         errPath={errPath} types={Object.keys(DEFAULTS)} />
       {rows.length > 0 && rows[rows.length - 1].type === 'head' && (
         <div className="layer-card head">
-          <span className="layer-dot" style={{ background: LAYER_INFO.head.color }} />
+          <span className="layer-dot" style={{ background: col(LAYER_INFO.head.color) }} />
           <strong>Salida</strong>
           <span className="muted small">{rows[rows.length - 1].flatten ? 'aplana y ' : ''}densa → {fmtShape(rows[rows.length - 1].shape)}</span>
           <span className="right muted small">{fmtParams(rows[rows.length - 1].params)}</span>
@@ -120,7 +121,7 @@ function LayerList({ layers, onChange, rows, prefix, errPath, types }: {
         return (
           <div key={i} className={`layer-card${errPath === path ? ' bad' : ''}${l.type === 'residual' ? ' residual' : ''}`}>
             <div className="layer-head">
-              <span className="layer-dot" style={{ background: info.color }} />
+              <span className="layer-dot" style={{ background: col(info.color) }} />
               <strong title={info.hint}>{path} · {info.name}</strong>
               <span className="muted small">{row ? `→ ${fmtShape(row.shape)}` : ''}{row?.projection ? ' (atajo con proyección)' : ''}</span>
               <span className="right muted small">{row && row.params ? fmtParams(row.params) : ''}</span>
@@ -151,7 +152,7 @@ function AddLayer({ types, onAdd }: { types: string[]; onAdd: (t: string) => voi
       <span className="muted small">+ capa:</span>
       {types.map((t) => (
         <button key={t} className="chip" title={LAYER_INFO[t].hint} onClick={() => onAdd(t)}>
-          <span className="layer-dot" style={{ background: LAYER_INFO[t].color }} />{LAYER_INFO[t].name}
+          <span className="layer-dot" style={{ background: col(LAYER_INFO[t].color) }} />{LAYER_INFO[t].name}
         </button>
       ))}
     </div>
