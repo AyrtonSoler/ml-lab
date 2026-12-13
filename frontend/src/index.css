@@ -1063,3 +1063,7 @@ pre.textview { font-size: 13px; }
 .cm-table td.sum, .cm-table th.sum { color: var(--muted); text-align: center; font-size: 13px; }
 .cm-cell { width: 58px; height: 46px; border: 1px solid var(--border); border-radius: 6px; color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
 .cm-cell.on { outline: 2px solid var(--text); outline-offset: 1px; }
+.neuron-svg { display: block; width: min(100%, 420px); margin: 2px auto 6px; }
+.unit-maps { display: grid; grid-template-columns: repeat(auto-fill, minmax(60px, 1fr)); gap: 6px; margin-top: 8px; }
+.lfig .unit-map { display: block; width: 100%; height: auto; border-radius: 4px; }
+.bp-svg { display: block; width: 100%; max-width: 600px; margin: 4px auto 0; font-variant-numeric: tabular-nums; }

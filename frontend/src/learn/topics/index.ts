@@ -1,4 +1,7 @@
 import type { ComponentType } from 'react'
+import { Neuron } from './Neuron'
+import { Layers } from './Layers'
+import { Activations } from './Activations'
 import { BiasVariance } from './BiasVariance'
 import { ClassificationMetrics } from './ClassificationMetrics'
 import { Clustering } from './Clustering'
@@ -20,6 +23,11 @@ import { RocPr } from './RocPr'
 import { Splits } from './Splits'
 import { Svm } from './Svm'
 import { WhatAModelLearns } from './WhatAModelLearns'
+import { Backpropagation } from './Backpropagation'
+import { Optimizers } from './Optimizers'
+import { Regularization } from './Regularization'
+import { BatchNorm } from './BatchNorm'
+import { VanishingGradients } from './VanishingGradients'
 
 /** Written topics, by slug. A topic listed in the syllabus but missing here shows as "not written yet". */
 export const TOPICS: Record<string, ComponentType> = {
@@ -44,4 +52,12 @@ export const TOPICS: Record<string, ComponentType> = {
   'regression-metrics': RegressionMetrics,
   'cross-validation': CrossValidation,
   'bias-variance': BiasVariance,
+  neuron: Neuron,
+  activations: Activations,
+  layers: Layers,
+  backpropagation: Backpropagation,
+  optimizers: Optimizers,
+  regularization: Regularization,
+  batchnorm: BatchNorm,
+  'vanishing-gradients': VanishingGradients,
 }

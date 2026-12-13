@@ -4,7 +4,7 @@ import { dot, gauss, mulberry32, scale } from './figure'
 /** Shared pieces for the classic-model figures: small 2D datasets, and drawing a model's regions on a plane. */
 
 export type P = { x: number; y: number; c: number }
-export type Shape = 'blobs' | 'moons' | 'circles' | 'xor'
+export type Shape = 'blobs' | 'moons' | 'circles' | 'xor' | 'spiral'
 
 /** The plane every figure uses: x in [-1.5, 1.5], y in [-1, 1], drawn in a 640 × 420 canvas. */
 export const PLANE = { w: 640, h: 420, box: { x0: 20, x1: 620, y0: 10, y1: 410 }, xr: [-1.5, 1.5] as const, yr: [-1, 1] as const }
@@ -31,6 +31,10 @@ export function makeData(shape: Shape, n: number, seed: number, noise = 1): P[] 
       c = i % 2
       const a = 2 * Math.PI * r(), rad = c ? 0.35 : 0.8
       x = Math.cos(a) * rad * 1.2 + g() * 0.08 * noise; y = Math.sin(a) * rad + g() * 0.08 * noise
+    } else if (shape === 'spiral') {
+      c = i % 2
+      const u = r(), rad = 0.12 + u * 0.82, ang = u * 3.2 * Math.PI + c * Math.PI
+      x = Math.cos(ang) * rad * 1.3 + g() * 0.04 * noise; y = Math.sin(ang) * rad + g() * 0.04 * noise
     } else {
       x = (r() * 2 - 1) * 1.3; y = r() * 2 - 1
       c = (x > 0) !== (y > 0) ? 1 : 0
