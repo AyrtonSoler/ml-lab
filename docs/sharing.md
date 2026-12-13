@@ -15,6 +15,11 @@ ML Lab keeps listening on `127.0.0.1:8700` only. Serve publishes it over HTTPS a
 `https://<machine>.<tailnet>.ts.net` with an automatic certificate. Do not use **Funnel**, which would open it to the
 internet.
 
+The first time, `tailscale serve` asks you to enable HTTPS for the tailnet with a link. On that page, **uncheck
+Funnel**: it comes checked and would open services to the internet. Enabling HTTPS writes the machine's name
+(`<machine>.<tailnet>.ts.net`) to the public certificate transparency logs; the name says nothing about you and only
+works inside the tailnet.
+
 On the PC, in a terminal:
 
 ```powershell
@@ -77,6 +82,9 @@ Tailscale account, which is free. A shared machine is quarantined: it cannot sta
 In the lab, open **Admin → Invite someone**. Write a note saying who it is for, choose when it expires and copy the
 link. It works **once**, it is shown only once, and the code travels in the `#invite=…` fragment, which the browser
 sends neither to the server nor in the Referer header. Send it through a private channel.
+
+Create the invitation from the Serve address (`https://<machine>.<tailnet>.ts.net`), not from an SSH tunnel: the link
+uses the address you are browsing.
 
 When the guest opens it, they choose a username and a password of at least 10 characters, and they are in.
 
