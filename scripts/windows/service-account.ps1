@@ -193,8 +193,16 @@ if ($SupervisorDir -and (Test-Path -LiteralPath $SupervisorDir)) {
     if (Test-OpenToAll $SupervisorDir) {
         Write-Warning "Any account can write to $SupervisorDir, including the scripts the supervisor runs as you. Run local-llm-node's state-acl.ps1 (or remove that access) before sharing."
     }
-    # (OI) without (CI): this folder's files only, never subfolders such as bin.
-    icacls.exe $SupervisorDir /grant "*${sid}:(OI)M" | Out-Null
+    # (OI)(NP): the files directly in this folder only. Without NP the rule would also reach the files inside
+    # subfolders such as bin, which the supervisor runs as the owner.
+    icacls.exe $SupervisorDir /remove:g "*$sid" | Out-Null
+    icacls.exe $SupervisorDir /grant "*${sid}:(OI)(NP)M" | Out-Null
+    if (Get-ChildItem -LiteralPath $SupervisorDir -Recurse -File -ErrorAction SilentlyContinue | Where-Object {
+            $_.DirectoryName -ne (Get-Item -LiteralPath $SupervisorDir).FullName -and
+            ((Get-Acl -LiteralPath $_.FullName).GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]) |
+                Where-Object { $_.IdentityReference.Value -eq $sid }) }) {
+        throw "$Account still has access to files in a subfolder of $SupervisorDir"
+    }
     Write-Host "   $Account can read the status and leave its flag files there"
 }
 
