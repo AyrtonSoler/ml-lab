@@ -3,7 +3,9 @@
   Installs/updates ML Lab from the folder this script lives in (the app copy, e.g. C:\mllab\app).
   Idempotent. Does not need administrator rights.
 
-  - Python environment with uv (Python 3.12 + PyTorch CUDA wheels).
+  - Python environment with uv (Python 3.12 + PyTorch CUDA wheels). Python itself is installed next to the app
+    (default C:\mllab\python) and the environment holds real copies, not links into the installing user's profile,
+    so the server can run under its own account without access to anyone's profile.
   - Data folder outside the user profile / OneDrive.
   - backend\.env created from .env.example on first run (never overwritten).
   - Frontend: uses frontend\dist if it was shipped prebuilt; otherwise builds it with npm.
@@ -14,13 +16,15 @@
 [CmdletBinding()]
 param(
     [string]$DataDir = 'C:\mllab\data',
-    [string]$SupervisorStatus = ''
+    [string]$SupervisorStatus = '',
+    [string]$PythonDir = ''
 )
 $ErrorActionPreference = 'Stop'
 $Root    = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $Backend = Join-Path $Root 'backend'
 $Front   = Join-Path $Root 'frontend'
 $EnvFile = Join-Path $Backend '.env'
+if (-not $PythonDir) { $PythonDir = Join-Path (Split-Path $Root -Parent) 'python' }
 
 function Need($cmd, $hint) {
     if (-not (Get-Command $cmd -ErrorAction SilentlyContinue)) { throw "'$cmd' not found. $hint" }
@@ -46,7 +50,11 @@ if (-not (Test-Path $EnvFile)) {
     Write-Host "== keeping existing $EnvFile"
 }
 
-Write-Host '== python 3.12 (uv managed)'
+Write-Host "== python 3.12 (uv managed, in $PythonDir)"
+$env:UV_PYTHON_INSTALL_DIR = $PythonDir
+# uv hard-links from its cache by default; a hard link shares the cache file's permissions, which live in the
+# installing user's profile. Copies inherit the app folder's permissions instead.
+$env:UV_LINK_MODE = 'copy'
 uv python install 3.12 | Out-Null
 # uv exposes "cpython-3.12-..." as a junction; Windows refuses to traverse junctions from some logon types
 # (SSH, S4U tasks: os error 448). Point uv at the concrete versioned folder instead.
@@ -58,6 +66,12 @@ $pyDir = Get-ChildItem -LiteralPath $pyRoot -Directory |
 if (-not $pyDir) { throw "no concrete Python 3.12 found in $pyRoot" }
 $env:UV_PYTHON = Join-Path $pyDir.FullName 'python.exe'
 Write-Host "   $env:UV_PYTHON"
+# An environment built from a Python elsewhere (an older install) is rebuilt from this one.
+$cfg = Join-Path $Backend '.venv\pyvenv.cfg'
+if ((Test-Path $cfg) -and -not (Select-String -LiteralPath $cfg -SimpleMatch -Pattern "home = $PythonDir" -Quiet)) {
+    Write-Host '   environment points to another Python: rebuilding it'
+    Remove-Item -Recurse -Force (Join-Path $Backend '.venv')
+}
 
 Write-Host '== python environment (uv sync)'
 Push-Location $Backend
