@@ -40,6 +40,10 @@ import { Transformers } from './Transformers'
 import { Sampling } from './Sampling'
 import { Autoencoders } from './Autoencoders'
 import { Vae } from './Vae'
+import { RlBasics } from './RlBasics'
+import { Dqn } from './Dqn'
+import { Ppo } from './Ppo'
+import { Neuroevolution } from './Neuroevolution'
 
 /** Written topics, by slug. A topic listed in the syllabus but missing here shows as "not written yet". */
 export const TOPICS: Record<string, ComponentType> = {
@@ -84,4 +88,8 @@ export const TOPICS: Record<string, ComponentType> = {
   sampling: Sampling,
   autoencoders: Autoencoders,
   vae: Vae,
+  'rl-basics': RlBasics,
+  'dqn': Dqn,
+  'ppo': Ppo,
+  'neuroevolution': Neuroevolution,
 }
