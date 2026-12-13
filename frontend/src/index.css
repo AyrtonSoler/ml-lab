@@ -993,3 +993,23 @@ pre.textview { font-size: 13px; }
 .preview table { font-size: 13px; }
 .editor-side { max-width: 280px; }
 .card > .topvals { max-width: 560px; }
+
+/* Admin */
+.status-line { font-size: 14px; margin: 4px 0 8px; }
+.invite-link { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+.invite-link code { word-break: break-all; font-size: 13px; background: var(--panel-2); padding: 8px; border-radius: 6px; }
+.invite-link p { margin: 0; }
+.admin-table { width: 100%; font-size: 14px; border-collapse: collapse; }
+.admin-table th { font-size: 13px; color: var(--muted); font-weight: 500; text-align: left; padding: 6px 10px; }
+.admin-table td { padding: 10px; border-top: 1px solid var(--border); }
+.admin-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.admin-table .actions { text-align: right; white-space: nowrap; }
+.admin-table .actions button + button { margin-left: 6px; }
+.admin-table tr.off td { color: var(--muted); }
+.section-gap { margin-top: 28px; }
+.activity-bar { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.activity-day h4 { font-size: 13px; color: var(--muted); font-weight: 500; margin: 18px 0 4px; }
+.activity-day ul { list-style: none; margin: 0; padding: 0; }
+.activity-day li { display: grid; grid-template-columns: 64px 1fr; gap: 12px; padding: 7px 0; border-top: 1px solid var(--border); font-size: 14px; }
+.activity-day li .t { color: var(--muted); font-variant-numeric: tabular-nums; }
+.activity-day li.problem strong, .activity-day li.problem { color: var(--warn); }
