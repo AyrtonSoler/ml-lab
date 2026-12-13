@@ -138,7 +138,7 @@ function ScheduleFigure() {
     for (const s of SCHEDS) {
       ctx.strokeStyle = color(t, s.color); ctx.lineWidth = 2; ctx.setLineDash(s.key === 'none' ? [5, 4] : []); ctx.beginPath()
       for (let i = 0; i <= 300; i++) {
-        const e = (E * i) / 300, v = lrAt(s.key, s.key === 'onecycle' ? e : Math.floor(e), E, stepSize, gamma)
+        const e = (E * i) / 300, v = lrAt(s.key, s.key === 'onecycle' ? e : Math.min(E - 1, Math.floor(e)), E, stepSize, gamma)
         i ? ctx.lineTo(sx(e), sy(v)) : ctx.moveTo(sx(e), sy(v))
       }
       ctx.stroke()
