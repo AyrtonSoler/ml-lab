@@ -44,6 +44,10 @@ import { RlBasics } from './RlBasics'
 import { Dqn } from './Dqn'
 import { Ppo } from './Ppo'
 import { Neuroevolution } from './Neuroevolution'
+import { HyperSearch } from './HyperSearch'
+import { Schedules } from './Schedules'
+import { GpuMemory } from './GpuMemory'
+import { Export } from './Export'
 
 /** Written topics, by slug. A topic listed in the syllabus but missing here shows as "not written yet". */
 export const TOPICS: Record<string, ComponentType> = {
@@ -92,4 +96,8 @@ export const TOPICS: Record<string, ComponentType> = {
   'dqn': Dqn,
   'ppo': Ppo,
   'neuroevolution': Neuroevolution,
+  'hyperparameter-search': HyperSearch,
+  schedules: Schedules,
+  'gpu-memory': GpuMemory,
+  export: Export,
 }
