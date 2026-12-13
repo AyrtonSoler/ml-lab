@@ -7,8 +7,10 @@
   read the app, write the lab's data, logs and cache, and nothing in anyone's profile.
 
   What it does (idempotent):
-    1. Creates the local account (default mllab-svc) with a random password nobody knows. The task uses S4U, so no
-       password is stored. The account may only log on as a batch job: no desktop, no network, no remote desktop.
+    1. Creates the local account (default mllab-svc) with a random password nobody knows. Windows only lets an
+       administrator register a task for another account with that account's password, so Task Scheduler keeps it
+       (encrypted, by Windows); it is never shown or written anywhere else. The account may only log on as a batch
+       job: no desktop, no network, no remote desktop.
     2. Permissions on the lab folder (default C:\mllab): administrators and the owner keep full control, the account
        reads the app and writes only data, logs and cache. Other accounts lose the write access they inherited from C:\.
     3. Lets the account leave its flags in the supervisor folder (files only; never its scripts in bin).
@@ -61,7 +63,20 @@ function New-LabAction([string]$exe, [string]$arguments, [string]$log) {
         -Argument "/c $sets& `"$exe`" $arguments >> `"$log`" 2>&1"
 }
 
-function Register-Lab([string]$userId) {
+# With a password: the service account (Windows refuses S4U for another account). Without: the current user, S4U.
+function Register-LabTask([string]$name, $action, [string]$userId, [string]$password, $settings, $trigger, [string]$description) {
+    $common = @{ TaskName = $name; Force = $true; Action = $action }
+    if ($settings) { $common.Settings = $settings }
+    if ($trigger) { $common.Trigger = $trigger }
+    if ($description) { $common.Description = $description }
+    if ($password) {
+        Register-ScheduledTask @common -User $userId -Password $password -RunLevel Limited | Out-Null
+    } else {
+        Register-ScheduledTask @common -Principal (New-ScheduledTaskPrincipal -UserId $userId -LogonType S4U -RunLevel Limited) | Out-Null
+    }
+}
+
+function Register-Lab([string]$userId, [string]$password = '') {
     Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
     Get-CimInstance Win32_Process -Filter "Name='python.exe' OR Name='mllab.exe'" |
         Where-Object { $_.CommandLine -like '*mllab*' } |
@@ -70,10 +85,8 @@ function Register-Lab([string]$userId) {
         -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) `
         -StartWhenAvailable -MultipleInstances IgnoreNew
     $settings.Priority = 7  # below normal: the PC stays responsive for its owner
-    Register-ScheduledTask -TaskName $TaskName -Force -Action (New-LabAction $Exe 'serve' "$Logs\server.log") `
-        -Trigger (New-ScheduledTaskTrigger -AtStartup) -Settings $settings `
-        -Principal (New-ScheduledTaskPrincipal -UserId $userId -LogonType S4U -RunLevel Limited) `
-        -Description "ML Lab server (127.0.0.1:8700), as $userId" | Out-Null
+    Register-LabTask $TaskName (New-LabAction $Exe 'serve' "$Logs\server.log") $userId $password $settings `
+        (New-ScheduledTaskTrigger -AtStartup) "ML Lab server (127.0.0.1:8700), as $userId"
     Start-ScheduledTask -TaskName $TaskName
 }
 
@@ -109,8 +122,9 @@ if (-not $SupervisorDir) {
 Step "account $Account"
 $bytes = New-Object byte[] 32
 [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
-# Random and discarded: S4U tasks need no password, and nobody should be able to sign in with it.
-$pw = ConvertTo-SecureString ([Convert]::ToBase64String($bytes) + 'a1!') -AsPlainText -Force
+# Random, never shown: only Task Scheduler keeps it. The account cannot sign in interactively or over the network.
+$plain = [Convert]::ToBase64String($bytes) + 'a1!'
+$pw = ConvertTo-SecureString $plain -AsPlainText -Force
 if (Get-LocalUser -Name $Account -ErrorAction SilentlyContinue) {
     Set-LocalUser -Name $Account -Password $pw
 } else {
@@ -207,8 +221,7 @@ Remove-Item $checkLog -ErrorAction SilentlyContinue
 $check = 'MLLab-AccountCheck'
 $code = "import getpass, torch; ok = torch.cuda.is_available(); x = torch.randn(64, 64, device='cuda') if ok else None; " +
         "print('user', getpass.getuser(), 'torch', torch.__version__, 'cuda', ok, 'matmul', bool(ok and (x @ x).isfinite().all()))"
-Register-ScheduledTask -TaskName $check -Force -Action (New-LabAction $Py "-c `"$code`"" $checkLog) `
-    -Principal (New-ScheduledTaskPrincipal -UserId "$env:COMPUTERNAME\$Account" -LogonType S4U -RunLevel Limited) | Out-Null
+Register-LabTask $check (New-LabAction $Py "-c `"$code`"" $checkLog) "$env:COMPUTERNAME\$Account" $plain
 try {
     Start-ScheduledTask -TaskName $check
     $deadline = (Get-Date).AddSeconds(180)
@@ -219,12 +232,18 @@ try {
 $out = if (Test-Path $checkLog) { Get-Content $checkLog -Raw } else { '' }
 Write-Host "   $($out.Trim())"
 if ($out -notmatch 'cuda True matmul True') {
+    $plain = $null
+    # A task from an earlier run still has the old password, which no longer works: hand it back to the owner.
+    if ((Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue).Principal.UserId -like "*$Account") {
+        Register-Lab $Owner.Name
+    }
     throw "The account could not use the GPU (output above, also in $checkLog). Nothing else was changed in the task."
 }
 
 # ---------------------------------------------------------------- 6. switch the server
 Step "task '$TaskName' under $Account"
-Register-Lab "$env:COMPUTERNAME\$Account"
+Register-Lab "$env:COMPUTERNAME\$Account" $plain
+$plain = $null
 if (Wait-Health) {
     $proc = Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object { $_.CommandLine -like '*mllab*serve*' } |
         Select-Object -First 1
