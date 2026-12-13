@@ -1,6 +1,9 @@
 import type { ComponentType } from 'react'
 import { DataFeatures } from './DataFeatures'
 import { GradientDescent } from './GradientDescent'
+import { LinearRegression } from './LinearRegression'
+import { LogisticRegression } from './LogisticRegression'
+import { LossFunctions } from './LossFunctions'
 import { Overfitting } from './Overfitting'
 import { Splits } from './Splits'
 import { WhatAModelLearns } from './WhatAModelLearns'
@@ -11,5 +14,8 @@ export const TOPICS: Record<string, ComponentType> = {
   data: DataFeatures,
   splits: Splits,
   overfitting: Overfitting,
+  'linear-regression': LinearRegression,
+  'loss-functions': LossFunctions,
   'gradient-descent': GradientDescent,
+  'logistic-regression': LogisticRegression,
 }
