@@ -236,9 +236,10 @@ export function Datasets({ user, onTrain }: { user: User; onTrain: (datasetId: s
                 <div className="relations">
                   <figure>
                     <h4>Two columns against each other</h4>
-                    <p className="card-sub">One dot per row. Color it by the target to see whether these two columns already separate the classes.</p>
+                    <p className="card-sub">One dot per row, colored by the column you pick. If the colors form clear areas, these two columns already say a lot about it.</p>
                     {numeric.length >= 1
-                      ? <Scatter id={detail.id} numeric={numeric} all={allCols} defaultColor={detail.profile.target?.name} />
+                      ? <Scatter key={detail.id} id={detail.id} numeric={numeric} all={allCols} defaultColor={detail.profile.target?.name}
+                        prefer={detail.profile.columns?.filter((c) => c.kind === 'numeric' && c.unique >= 10 && c.name !== detail.profile.target?.name).map((c) => c.name)} />
                       : <p className="muted">There are no numeric columns to plot.</p>}
                   </figure>
                   {detail.profile.correlation && (

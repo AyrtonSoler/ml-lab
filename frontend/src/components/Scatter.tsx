@@ -5,7 +5,7 @@ import { classPalette, rgb } from './palette'
 import { col, colA, useTheme } from '../theme'
 import { useWidth } from './SeqViews'
 
-const PAD = 52
+const PAD = 66
 
 // Continuous color ramp (dark blue -> teal -> yellow).
 function ramp(t: number): string {
@@ -17,10 +17,13 @@ function ramp(t: number): string {
   return `rgba(${c[0]},${c[1]},${c[2]},0.8)`
 }
 
-export function Scatter({ id, numeric, all, defaultColor }: { id: string; numeric: string[]; all: string[]; defaultColor?: string | null }) {
+export function Scatter({ id, numeric, all, defaultColor, prefer }: {
+  id: string; numeric: string[]; all: string[]; defaultColor?: string | null; prefer?: string[]
+}) {
   const T = useTheme()
-  const [x, setX] = useState(numeric[0] ?? '')
-  const [y, setY] = useState(numeric[1] ?? numeric[0] ?? '')
+  const start = prefer && prefer.length >= 2 ? prefer : numeric
+  const [x, setX] = useState(start[0] ?? '')
+  const [y, setY] = useState(start[1] ?? start[0] ?? '')
   const [color, setColor] = useState(defaultColor ?? '')
   const [data, setData] = useState<Awaited<ReturnType<typeof api.scatter>> | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -64,7 +67,7 @@ export function Scatter({ id, numeric, all, defaultColor }: { id: string; numeri
     }
     ctx.font = '13px system-ui'; ctx.fillStyle = col('text'); ctx.textAlign = 'center'
     ctx.fillText(x, (PAD + W - 12) / 2, H - 10)
-    ctx.save(); ctx.translate(14, (12 + H - PAD) / 2); ctx.rotate(-Math.PI / 2); ctx.fillText(y, 0, 0); ctx.restore()
+    ctx.save(); ctx.translate(13, (12 + H - PAD) / 2); ctx.rotate(-Math.PI / 2); ctx.fillText(y, 0, 0); ctx.restore()
     ctx.textAlign = 'left'
 
     const cc = data.color
