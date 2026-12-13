@@ -1047,3 +1047,19 @@ pre.textview { font-size: 13px; }
 .tree-rules { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); font-size: 14px; font-variant-numeric: tabular-nums; }
 .tree-rules ul { list-style: none; margin: 4px 0 4px 6px; padding-left: 16px; border-left: 1px solid var(--border); }
 .tree-rules li { margin: 3px 0; }
+.lfig-legend i.sq { width: 12px; height: 12px; border-radius: 3px; }
+.lfig-legend i.sq.ring { background: transparent !important; border: 2px solid; }
+.lfig-legend i.sq.faint { opacity: 0.25; }
+.cm-row { display: grid; gap: 14px; justify-items: center; }
+.cm-row .plot { justify-self: stretch; }
+.cm-table { border-collapse: separate; border-spacing: 4px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.cm-table th { font-weight: 500; color: var(--muted); padding: 2px 4px; white-space: nowrap; }
+.cm-table th.axis { color: var(--text); font-size: 13px; }
+.cm-table th.axis.side { width: 18px; padding: 0; }
+.cm-table th.axis.side span { display: inline-block; writing-mode: vertical-rl; transform: rotate(180deg); }
+.cm-table th.name { text-align: left; }
+.cm-table th.name i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+.cm-table thead th.name { text-align: center; }
+.cm-table td.sum, .cm-table th.sum { color: var(--muted); text-align: center; font-size: 13px; }
+.cm-cell { width: 58px; height: 46px; border: 1px solid var(--border); border-radius: 6px; color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
+.cm-cell.on { outline: 2px solid var(--text); outline-offset: 1px; }

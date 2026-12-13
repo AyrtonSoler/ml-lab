@@ -1,5 +1,9 @@
 import type { ComponentType } from 'react'
+import { BiasVariance } from './BiasVariance'
+import { ClassificationMetrics } from './ClassificationMetrics'
 import { Clustering } from './Clustering'
+import { ConfusionMatrix } from './ConfusionMatrix'
+import { CrossValidation } from './CrossValidation'
 import { DataFeatures } from './DataFeatures'
 import { DecisionTrees } from './DecisionTrees'
 import { Ensembles } from './Ensembles'
@@ -11,6 +15,8 @@ import { LossFunctions } from './LossFunctions'
 import { NaiveBayes } from './NaiveBayes'
 import { Overfitting } from './Overfitting'
 import { Projections } from './Projections'
+import { RegressionMetrics } from './RegressionMetrics'
+import { RocPr } from './RocPr'
 import { Splits } from './Splits'
 import { Svm } from './Svm'
 import { WhatAModelLearns } from './WhatAModelLearns'
@@ -32,4 +38,10 @@ export const TOPICS: Record<string, ComponentType> = {
   'naive-bayes': NaiveBayes,
   clustering: Clustering,
   projections: Projections,
+  'classification-metrics': ClassificationMetrics,
+  'confusion-matrix': ConfusionMatrix,
+  'roc-pr': RocPr,
+  'regression-metrics': RegressionMetrics,
+  'cross-validation': CrossValidation,
+  'bias-variance': BiasVariance,
 }
