@@ -69,7 +69,7 @@ export function axes(ctx: CanvasRenderingContext2D, t: Theme, box: { x0: number;
   xr: [number, number], yr: [number, number], xLabel: string, yLabel: string) {
   const sx = scale(xr[0], xr[1], box.x0, box.x1), sy = scale(yr[0], yr[1], box.y1, box.y0)
   ctx.save()
-  ctx.font = '11px system-ui, sans-serif'
+  ctx.font = '12px system-ui, sans-serif'
   ctx.fillStyle = t.muted
   ctx.strokeStyle = t.grid
   ctx.lineWidth = 1
@@ -82,7 +82,8 @@ export function axes(ctx: CanvasRenderingContext2D, t: Theme, box: { x0: number;
     ctx.textAlign = 'right'; ctx.fillText(fmtTick(v), box.x0 - 6, sy(v) + 4)
   }
   ctx.textAlign = 'center'
-  ctx.fillText(xLabel, (box.x0 + box.x1) / 2, box.y1 + 30)
+  ctx.font = '13px system-ui, sans-serif'; ctx.fillStyle = t.text
+  ctx.fillText(xLabel, (box.x0 + box.x1) / 2, box.y1 + 31)
   ctx.save(); ctx.translate(box.x0 - 34, (box.y0 + box.y1) / 2); ctx.rotate(-Math.PI / 2); ctx.fillText(yLabel, 0, 0); ctx.restore()
   ctx.restore()
   return { sx, sy }
@@ -93,15 +94,15 @@ export function xAxis(ctx: CanvasRenderingContext2D, t: Theme, box: { x0: number
   xr: [number, number], label: string) {
   const sx = scale(xr[0], xr[1], box.x0, box.x1)
   ctx.save()
-  ctx.font = '11px system-ui, sans-serif'; ctx.fillStyle = t.muted; ctx.strokeStyle = t.grid; ctx.lineWidth = 1
+  ctx.font = '12px system-ui, sans-serif'; ctx.fillStyle = t.muted; ctx.strokeStyle = t.grid; ctx.lineWidth = 1
   ctx.textAlign = 'center'
   for (const v of ticks(xr[0], xr[1])) {
     ctx.beginPath(); ctx.moveTo(sx(v), box.y0); ctx.lineTo(sx(v), box.y1); ctx.stroke()
     ctx.fillText(fmtTick(v), sx(v), box.y1 + 14)
   }
   ctx.strokeStyle = t.axis; ctx.beginPath(); ctx.moveTo(box.x0, box.y1); ctx.lineTo(box.x1, box.y1); ctx.stroke()
-  ctx.font = '12px system-ui, sans-serif'; ctx.fillStyle = t.text
-  ctx.fillText(label, (box.x0 + box.x1) / 2, box.y1 + 30)
+  ctx.font = '13px system-ui, sans-serif'; ctx.fillStyle = t.text
+  ctx.fillText(label, (box.x0 + box.x1) / 2, box.y1 + 31)
   ctx.restore()
   return sx
 }
@@ -172,4 +173,77 @@ export function padRange(lo: number, hi: number, frac = 0.05): [number, number] 
   if (lo === hi) return [lo - 1, hi + 1]
   const p = (hi - lo) * frac
   return [lo - p, hi + p]
+}
+
+/** A seeded random generator, so figures show the same "random" data on every visit. */
+export function mulberry32(seed: number) {
+  return () => {
+    seed |= 0; seed = (seed + 0x6d2b79f5) | 0
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+/** A normally distributed number from a uniform generator (Box-Muller). */
+export function gauss(r: () => number) {
+  return Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r())
+}
+
+/** A log-scale slider: position 0..1000 maps to [lo, hi]. */
+export function LogSlider({ label, value, lo, hi, onChange, digits = 3 }: {
+  label: string; value: number; lo: number; hi: number; onChange: (v: number) => void; digits?: number
+}) {
+  const pos = Math.round((Math.log(value / lo) / Math.log(hi / lo)) * 1000)
+  return (
+    <label className="lfig-slider">
+      <span>{label}</span>
+      <input type="range" min={0} max={1000} value={pos}
+        onChange={(e) => onChange(+(lo * (hi / lo) ** (Number(e.target.value) / 1000)).toPrecision(2))} />
+      <output>{value.toFixed(digits).replace(/0+$/, '').replace(/\.$/, '')}</output>
+    </label>
+  )
+}
+
+/** A plain slider with its label and current value. */
+export function Slider({ label, value, min, max, step, onChange, show }: {
+  label: string; value: number; min: number; max: number; step: number; onChange: (v: number) => void; show?: (v: number) => string
+}) {
+  return (
+    <label className="lfig-slider">
+      <span>{label}</span>
+      <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} />
+      <output>{show ? show(value) : String(value)}</output>
+    </label>
+  )
+}
+
+/** Small facts under a figure, each with its name, instead of a line of numbers joined by dots. */
+export function Readout({ items }: { items: [string, string][] }) {
+  return (
+    <dl className="lfig-readout">
+      {items.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+    </dl>
+  )
+}
+
+/** Least squares in a well-conditioned way: solves (AᵀA + λI) c = Aᵀy by Gaussian elimination with pivoting. */
+export function leastSquares(A: number[][], y: number[], lambda = 0): number[] {
+  const k = A[0].length
+  const M = Array.from({ length: k }, (_, i) => Array.from({ length: k + 1 }, (_, j) => {
+    if (j === k) return A.reduce((s, row, r) => s + row[i] * y[r], 0)
+    return A.reduce((s, row) => s + row[i] * row[j], 0) + (i === j ? lambda : 0)
+  }))
+  for (let c = 0; c < k; c++) {
+    let p = c
+    for (let r = c + 1; r < k; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r
+    ;[M[c], M[p]] = [M[p], M[c]]
+    const d = M[c][c] || 1e-12
+    for (let r = 0; r < k; r++) {
+      if (r === c) continue
+      const f = M[r][c] / d
+      for (let j = c; j <= k; j++) M[r][j] -= f * M[c][j]
+    }
+  }
+  return M.map((row, i) => row[k] / (M[i][i] || 1e-12))
 }

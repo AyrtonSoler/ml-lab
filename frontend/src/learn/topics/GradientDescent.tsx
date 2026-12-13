@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { rgb, useTheme, type Theme } from '../../theme'
-import { Figure, Plot, axes, dot, fmt, scale } from '../figure'
+import { Figure, LogSlider, Plot, axes, dot, fmt, mulberry32, scale } from '../figure'
 import { tr, useLearnLang } from '../lang'
 
 /* ------------------------------------------------------------------ the text */
@@ -277,21 +277,6 @@ const W_RANGE: [number, number] = [-3.2, 3.2]
 const L_RANGE: [number, number] = [0, 5]
 const BOX1 = { x0: 52, x1: 624, y0: 14, y1: 250 }
 
-/** A log-scale slider: position 0..1000 maps to [lo, hi]. */
-function LogSlider({ label, value, lo, hi, onChange, digits = 3 }: {
-  label: string; value: number; lo: number; hi: number; onChange: (v: number) => void; digits?: number
-}) {
-  const pos = Math.round((Math.log(value / lo) / Math.log(hi / lo)) * 1000)
-  return (
-    <label className="lfig-slider">
-      <span>{label}</span>
-      <input type="range" min={0} max={1000} value={pos}
-        onChange={(e) => onChange(+(lo * (hi / lo) ** (Number(e.target.value) / 1000)).toPrecision(2))} />
-      <output>{value.toFixed(digits).replace(/0+$/, '').replace(/\.$/, '')}</output>
-    </label>
-  )
-}
-
 function DescentFigure() {
   const lang = useLearnLang()
   const t_ = (en: string, es: string) => tr(lang, en, es)
@@ -400,15 +385,6 @@ function DescentFigure() {
 }
 
 /* ---------------------------------------------------- figure 2: fit a line */
-
-function mulberry32(seed: number) {
-  return () => {
-    seed |= 0; seed = (seed + 0x6d2b79f5) | 0
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
 
 const DATA = (() => {
   const r = mulberry32(7)
