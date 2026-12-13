@@ -83,11 +83,16 @@ export class Net {
 
   /** One full-batch step on 2D points. Returns the mean cross-entropy before the step. */
   step(pts: P[], o: TrainOpts) {
+    return this.stepData(pts.map((p) => ({ x: [p.x, p.y], c: p.c })), o)
+  }
+
+  /** One full-batch step on any inputs. Returns the mean cross-entropy before the step. */
+  stepData(data: { x: number[]; c: number }[], o: TrainOpts) {
     const L = this.W.length
     const gW = this.W.map((w) => new Float64Array(w.length)), gb = this.b.map((b) => new Float64Array(b.length))
     let loss = 0
-    for (const p of pts) {
-      const { zs, as, masks } = this.forward([p.x, p.y], o.dropout ?? 0)
+    for (const p of data) {
+      const { zs, as, masks } = this.forward(p.x, o.dropout ?? 0)
       const out = as[L], m = Math.max(...out)
       const e = Array.from(out, (v) => Math.exp(v - m)), s = e.reduce((a, b) => a + b, 0)
       let d = Float64Array.from(e, (v, k) => v / s - (k === p.c ? 1 : 0))
@@ -95,23 +100,38 @@ export class Net {
       for (let l = L - 1; l >= 0; l--) {
         const fin = this.sizes[l], fout = this.sizes[l + 1], a = as[l]
         for (let j = 0; j < fout; j++) {
+          if (d[j] === 0) continue
           gb[l][j] += d[j]
           for (let i = 0; i < fin; i++) gW[l][j * fin + i] += d[j] * a[i]
         }
         if (l === 0) break
-        const prev = new Float64Array(fin)
-        for (let i = 0; i < fin; i++) {
-          let s2 = 0
-          for (let j = 0; j < fout; j++) s2 += this.W[l][j * fin + i] * d[j]
-          const mk = masks[l - 1]
-          prev[i] = s2 * ACT[this.act].d(zs[l - 1][i]) * (mk ? mk[i] : 1)
-        }
-        d = prev
+        d = this.back(l, d, zs[l - 1], masks[l - 1])
       }
     }
-    const n = pts.length
+    const n = data.length
     this.apply([...gW, ...gb].map((g) => g.map((v) => v / n)), o)
     return loss / n
+  }
+
+  /** Gradient arriving at the input of layer l, given the gradient `d` at its output, through the activation below. */
+  private back(l: number, d: Float64Array, zBelow: Float64Array | null, mask: Float64Array | null) {
+    const fin = this.sizes[l], fout = this.sizes[l + 1], W = this.W[l]
+    const prev = new Float64Array(fin)
+    for (let j = 0; j < fout; j++) {
+      const dj = d[j]
+      if (dj === 0) continue
+      for (let i = 0; i < fin; i++) prev[i] += W[j * fin + i] * dj
+    }
+    if (zBelow) for (let i = 0; i < fin; i++) prev[i] *= ACT[this.act].d(zBelow[i]) * (mask ? mask[i] : 1)
+    return prev
+  }
+
+  /** How much each input moves the score (last-layer value before softmax) of class `c`: a saliency map. */
+  inputGrad(x: number[], c: number) {
+    const L = this.W.length, { zs } = this.forward(x)
+    let d = Float64Array.from({ length: this.sizes[L] }, (_, k) => (k === c ? 1 : 0))
+    for (let l = L - 1; l >= 0; l--) d = this.back(l, d, l > 0 ? zs[l - 1] : null, null)
+    return d
   }
 
   private apply(grads: Float64Array[], o: TrainOpts) {
@@ -242,4 +262,107 @@ export function deepStats(depth: number, width: number, act: ActName, scale: num
     })
   }
   return out
+}
+
+/* ------------------------------------------------------------ a deep, narrow network with optional skip connections */
+
+/** 2 inputs → `width` units, then `depth` blocks of `width` units, then 2 outputs. With `residual`, each block adds
+ *  its input to its output (h + act(Wh + b)) instead of replacing it. Trained full-batch with Adam. */
+export class DeepNet {
+  W: Float64Array[] = []
+  b: Float64Array[] = []
+  firstGrad = 0
+  private m: Float64Array[]
+  private v: Float64Array[]
+  private t = 0
+  depth: number
+  width: number
+  residual: boolean
+  act: ActName
+  constructor(depth: number, width: number, residual: boolean, act: ActName = 'tanh', seed = 1) {
+    this.depth = depth; this.width = width; this.residual = residual; this.act = act
+    const r = mulberry32(seed), gain = reluLike(act) ? 2 : 1
+    const layer = (fin: number, fout: number) => {
+      this.W.push(Float64Array.from({ length: fin * fout }, () => gauss(r) * Math.sqrt(gain / fin)))
+      this.b.push(new Float64Array(fout))
+    }
+    layer(2, width)
+    for (let k = 0; k < depth; k++) layer(width, width)
+    layer(width, 2)
+    this.m = [...this.W, ...this.b].map((a) => new Float64Array(a.length))
+    this.v = [...this.W, ...this.b].map((a) => new Float64Array(a.length))
+  }
+
+  private forward(x: number[]) {
+    const f = ACT[this.act].f, n = this.W.length, hs: Float64Array[] = [Float64Array.from(x)], zs: Float64Array[] = []
+    for (let l = 0; l < n; l++) {
+      const fin = l === 0 ? 2 : this.width, fout = l === n - 1 ? 2 : this.width, h = hs[l], W = this.W[l]
+      const z = new Float64Array(fout)
+      for (let j = 0; j < fout; j++) { let s = this.b[l][j]; for (let i = 0; i < fin; i++) s += W[j * fin + i] * h[i]; z[j] = s }
+      zs.push(z)
+      if (l === n - 1) hs.push(z)
+      else hs.push(z.map((v, j) => f(v) + (this.residual && l > 0 ? h[j] : 0)))
+    }
+    return { hs, zs }
+  }
+
+  predict(x: number[]) {
+    const out = this.forward(x).hs.at(-1)!, m = Math.max(out[0], out[1])
+    const e0 = Math.exp(out[0] - m), e1 = Math.exp(out[1] - m)
+    return [e0 / (e0 + e1), e1 / (e0 + e1)]
+  }
+
+  step(pts: P[], lr: number) {
+    const d1 = ACT[this.act].d, n = this.W.length, w = this.width
+    const gW = this.W.map((x) => new Float64Array(x.length)), gb = this.b.map((x) => new Float64Array(x.length))
+    const acc = (l: number, dz: Float64Array, h: Float64Array) => {
+      const fin = h.length
+      for (let j = 0; j < dz.length; j++) { gb[l][j] += dz[j]; for (let i = 0; i < fin; i++) gW[l][j * fin + i] += dz[j] * h[i] }
+    }
+    const backW = (l: number, dz: Float64Array) => {
+      const W = this.W[l], g = new Float64Array(w)
+      for (let j = 0; j < dz.length; j++) for (let i = 0; i < w; i++) g[i] += W[j * w + i] * dz[j]
+      return g
+    }
+    let loss = 0
+    for (const p of pts) {
+      const { hs, zs } = this.forward([p.x, p.y])
+      const out = hs[n], m = Math.max(out[0], out[1]), e = [Math.exp(out[0] - m), Math.exp(out[1] - m)], s = e[0] + e[1]
+      loss -= Math.log(Math.max(1e-12, e[p.c] / s))
+      const dOut = Float64Array.from(e, (v, k) => v / s - (k === p.c ? 1 : 0))
+      acc(n - 1, dOut, hs[n - 1])
+      let G = backW(n - 1, dOut) // gradient at the output of the last block
+      for (let l = n - 2; l >= 0; l--) {
+        const dz = G.map((g, i) => g * d1(zs[l][i]))
+        acc(l, dz, hs[l])
+        if (l === 0) break
+        const below = backW(l, dz)
+        if (this.residual) for (let i = 0; i < w; i++) below[i] += G[i] // the skip path passes the gradient on unchanged
+        G = below
+      }
+    }
+    const N = pts.length
+    let q = 0
+    for (const v of gW[1]) q += (v / N) ** 2
+    this.firstGrad = Math.sqrt(q / gW[1].length)
+    this.adam([...gW, ...gb].map((g) => g.map((v) => v / N)), lr)
+    return loss / N
+  }
+
+  private adam(grads: Float64Array[], lr: number) {
+    this.t++
+    ;[...this.W, ...this.b].forEach((p, k) => {
+      const g = grads[k], m = this.m[k], v = this.v[k]
+      for (let i = 0; i < p.length; i++) {
+        m[i] = 0.9 * m[i] + 0.1 * g[i]; v[i] = 0.999 * v[i] + 0.001 * g[i] * g[i]
+        p[i] -= (lr * (m[i] / (1 - 0.9 ** this.t))) / (Math.sqrt(v[i] / (1 - 0.999 ** this.t)) + 1e-8)
+      }
+    })
+  }
+
+  accuracy(pts: P[]) {
+    let ok = 0
+    for (const p of pts) { const q = this.predict([p.x, p.y]); if ((q[1] > q[0] ? 1 : 0) === p.c) ok++ }
+    return ok / pts.length
+  }
 }

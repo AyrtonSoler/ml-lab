@@ -28,6 +28,10 @@ import { Optimizers } from './Optimizers'
 import { Regularization } from './Regularization'
 import { BatchNorm } from './BatchNorm'
 import { VanishingGradients } from './VanishingGradients'
+import { Convolution } from './Convolution'
+import { Pooling } from './Pooling'
+import { Residual } from './Residual'
+import { Saliency } from './Saliency'
 
 /** Written topics, by slug. A topic listed in the syllabus but missing here shows as "not written yet". */
 export const TOPICS: Record<string, ComponentType> = {
@@ -60,4 +64,8 @@ export const TOPICS: Record<string, ComponentType> = {
   regularization: Regularization,
   batchnorm: BatchNorm,
   'vanishing-gradients': VanishingGradients,
+  convolution: Convolution,
+  pooling: Pooling,
+  residual: Residual,
+  saliency: Saliency,
 }

@@ -1067,3 +1067,7 @@ pre.textview { font-size: 13px; }
 .unit-maps { display: grid; grid-template-columns: repeat(auto-fill, minmax(60px, 1fr)); gap: 6px; margin-top: 8px; }
 .lfig .unit-map { display: block; width: 100%; height: auto; border-radius: 4px; }
 .bp-svg { display: block; width: 100%; max-width: 600px; margin: 4px auto 0; font-variant-numeric: tabular-nums; }
+.kernel { display: inline-grid; grid-template-columns: repeat(3, 2.6em); gap: 2px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.kernel span { text-align: center; padding: 2px 0; border-radius: 4px; background: color-mix(in srgb, var(--text) 8%, transparent); }
+.pool-svg { display: block; width: 100%; max-width: 400px; margin: 4px auto 0; font-variant-numeric: tabular-nums; }
+.lfig-sub { margin: 0 0 4px; font-size: 13px; color: var(--muted); }
