@@ -135,7 +135,7 @@ function TextEs() {
       <h2>Un solo número</h2>
       <p>
         Empieza con un modelo que tiene un solo número, <i>w</i>. Para cada valor de <i>w</i>, el modelo se equivoca un
-        poco con los datos de entrenamiento. Ese error es la <em>pérdida</em> (loss), y si la graficas contra <i>w</i>
+        poco con los datos de entrenamiento. Ese error es la <em>pérdida</em> (loss), y si la graficas contra <i>w</i>{' '}
         obtienes una curva. El mejor <i>w</i> está en el fondo.
       </p>
       <p>
