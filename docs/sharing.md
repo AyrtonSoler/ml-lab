@@ -43,9 +43,13 @@ Before sharing, go to **Admin console → Access controls** and add the grant fr
 {"src": ["autogroup:shared"], "dst": ["*"], "ip": ["tcp:443"]}
 ```
 
-`autogroup:shared` is the devices of people who accepted a share. With this grant they only reach port 443 of what you
-shared. Keep the `tests` section (with a real guest) so the console checks that ports 22, 11434 and 8700 stay denied.
-The Windows firewall remains a second barrier: the Ollama and lab rules only accept the tailnet.
+`autogroup:shared` is the devices of people who accepted a share. With this grant they only reach port 443 of the
+machine you name. Keep the `tests` section (with a real guest) so the console checks that SSH, Ollama, file sharing
+and the lab's own port stay denied.
+
+**Do this before step 3.** The default policy lets everyone reach every port, and the Windows firewall does not help
+here: Tailscale adds a rule (`Tailscale-In`) that accepts all traffic on its interface. Without the grant, a guest
+would reach file sharing, SSH and Ollama, which has no password.
 
 ## 3. Share the machine
 
@@ -66,11 +70,12 @@ When the guest opens it, they choose a username and a password of at least 10 ch
 |---|---|
 | Upload datasets (up to 100 MB each, 1 GB in total) | Download datasets from the internet (MNIST, CIFAR and so on: the admin does that) |
 | Train on the GPU, one job at a time, up to 60 minutes each | Stop Ollama to free GPU memory (they get a message if the job does not fit) |
-| View, compare, export and delete **their own** runs (up to 300) | See other people's runs, datasets or activity |
+| View, compare, export and delete **their own** runs (up to 300, using up to 10 GB) | See other people's runs, datasets or activity |
 | Use the playground | Train while you use the PC, a game is running, you have a job running, or guest training is blocked |
 
-Change the quotas in `.env` (`MLLAB_MAX_JOBS_PER_USER`, `MLLAB_GUEST_JOB_MINUTES`, `MLLAB_GUEST_MAX_RUNS`,
-`MLLAB_MAX_UPLOAD_MB_USER`, `MLLAB_STORAGE_MB_USER`).
+Guests also cannot upload or train when the disk has less than 20 GB free. Change the quotas in `.env`
+(`MLLAB_MAX_JOBS_PER_USER`, `MLLAB_GUEST_JOB_MINUTES`, `MLLAB_GUEST_MAX_RUNS`, `MLLAB_GUEST_RUNS_MB`,
+`MLLAB_MAX_UPLOAD_MB_USER`, `MLLAB_STORAGE_MB_USER`, `MLLAB_MIN_FREE_DISK_GB`).
 
 ## While it is shared
 

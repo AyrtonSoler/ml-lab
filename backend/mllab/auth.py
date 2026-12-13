@@ -236,27 +236,37 @@ class LoginThrottle:
         self._fails: dict[str, list[float]] = {}
         self._lock = threading.Lock()
 
+    MAX_KEYS = 10_000
+
     def _keys(self, client: str, username: str) -> list[str]:
         u = username.lower()
-        return [f"c:{client}|u:{u}", f"u:{u}"]
+        return [f"c:{client}|u:{u}", f"u:{u}", f"c:{client}"]
 
     def _recent(self, key: str, now: float) -> list[float]:
         ts = [t for t in self._fails.get(key, []) if now - t < self.window]
-        self._fails[key] = ts
+        if ts:
+            self._fails[key] = ts
+        else:
+            self._fails.pop(key, None)
         return ts
 
     def blocked(self, client: str, username: str) -> bool:
         now = time.time()
         with self._lock:
-            k_pair, k_user = self._keys(client, username)
-            # The per-user limit is looser so one attacker cannot lock the owner out from everywhere.
-            return len(self._recent(k_pair, now)) >= self.max or len(self._recent(k_user, now)) >= self.max * 4
+            k_pair, k_user, k_client = self._keys(client, username)
+            # The per-user and per-client limits are looser: one attacker cannot lock the owner out from
+            # everywhere, and one client cannot try name after name (each try costs an argon2 hash).
+            return (len(self._recent(k_pair, now)) >= self.max or len(self._recent(k_user, now)) >= self.max * 4
+                    or len(self._recent(k_client, now)) >= self.max * 4)
 
     def fail(self, client: str, username: str) -> None:
         now = time.time()
         with self._lock:
+            if len(self._fails) > self.MAX_KEYS:
+                for k in list(self._fails):
+                    self._recent(k, now)
             for k in self._keys(client, username):
-                self._recent(k, now).append(now)
+                self._fails[k] = [*self._recent(k, now), now]
 
     def success(self, client: str, username: str) -> None:
         with self._lock:

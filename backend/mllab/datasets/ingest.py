@@ -94,6 +94,7 @@ def ingest_file(src: Path, original_name: str, out_dir: Path, limits: Limits, as
         return _save_tabular(_read_delimited(src, ext), out_dir, limits)
     if ext == ".parquet":
         _check_magic(src, b"PAR1", "Parquet")
+        _check_parquet_size(src, limits)
         try:
             df = pd.read_parquet(src)
         except Exception as e:  # noqa: BLE001
@@ -180,8 +181,52 @@ def guess_target(df: pd.DataFrame) -> str | None:
     return df.columns[-1] if df.shape[1] > 1 else None
 
 
+# ---------------------------------------------------------------------- size checks before decoding
+# Parquet and NPZ are compressed: a small upload can declare gigabytes of data. These read only the headers and
+# refuse anything that would expand past the uncompressed limit, before a single array is allocated.
+def _check_parquet_size(src: Path, limits: Limits) -> None:
+    import pyarrow.parquet as pq
+
+    try:
+        md = pq.ParquetFile(src).metadata
+    except Exception:  # noqa: BLE001
+        raise IngestError("invalid Parquet file") from None
+    if md.num_columns > limits.max_columns:
+        raise IngestError(f"demasiadas columnas ({md.num_columns} > {limits.max_columns})")
+    declared = sum(md.row_group(i).total_byte_size for i in range(md.num_row_groups))
+    # 16 bytes per cell bounds the in-memory size even if the declared byte size is a lie.
+    if declared > limits.zip_max_uncompressed or md.num_rows * md.num_columns * 16 > limits.zip_max_uncompressed:
+        raise IngestError("the Parquet file is too large once decompressed")
+
+
+def _check_npz_size(src: Path, limits: Limits) -> None:
+    try:
+        with zipfile.ZipFile(src) as zf:
+            members = zf.infolist()
+            if len(members) > 64:
+                raise IngestError("the NPZ has too many arrays")
+            total = 0
+            for m in members:
+                if not m.filename.endswith(".npy"):
+                    continue
+                with zf.open(m) as f:
+                    read = {(1, 0): np.lib.format.read_array_header_1_0,
+                            (2, 0): np.lib.format.read_array_header_2_0}.get(np.lib.format.read_magic(f))
+                    if read is None:
+                        raise IngestError("unsupported NPZ array format")
+                    shape, _fortran, dtype = read(f)
+                total += int(np.prod(shape, dtype=np.int64)) * dtype.itemsize
+            if total > limits.zip_max_uncompressed or sum(m.file_size for m in members) > limits.zip_max_uncompressed:
+                raise IngestError("the NPZ is too large once decompressed")
+    except IngestError:
+        raise
+    except Exception:  # noqa: BLE001
+        raise IngestError("invalid NPZ file") from None
+
+
 # ---------------------------------------------------------------------- npz
 def _ingest_npz(src: Path, out_dir: Path, limits: Limits) -> Ingested:
+    _check_npz_size(src, limits)
     try:
         with np.load(src, allow_pickle=False) as z:
             keys = set(z.files)

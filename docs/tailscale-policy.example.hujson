@@ -2,23 +2,29 @@
 // Copy only the parts you are missing and adjust them before saving. The console checks the syntax and runs the
 // "tests" below before applying the policy.
 {
+  // The machine that runs ML Lab. Replace with its Tailscale IP (Admin console → Machines).
+  "hosts": {
+    "mllab-pc": "100.x.y.z",
+  },
+
   "grants": [
     // Your own devices: everything, as before.
     {"src": ["autogroup:member"], "dst": ["*"], "ip": ["*"]},
 
-    // Guests (users from other tailnets who accepted a share of the machine): HTTPS only, which is Tailscale Serve in
-    // front of ML Lab. They cannot reach SSH (22), Ollama (11434) or any other port, and they only see the machines
-    // you shared with them.
-    {"src": ["autogroup:shared"], "dst": ["*"], "ip": ["tcp:443"]},
+    // Guests (users from other tailnets who accepted a share of the machine): HTTPS on that one machine, which is
+    // Tailscale Serve in front of ML Lab. Nothing else: not SSH (22), not Ollama (11434), not file sharing (445), and
+    // not any machine you share later for another reason.
+    {"src": ["autogroup:shared"], "dst": ["mllab-pc"], "ip": ["tcp:443"]},
   ],
 
   // Tests the console runs on save. If any fails, the policy is not applied.
-  // Replace <machine> with the PC's name in your tailnet and <guest> with a real guest's email.
+  // Replace <guest> with a real guest's email once they have accepted the share.
   "tests": [
     {
       "src": "<guest>",
-      "accept": ["<machine>:443"],
-      "deny": ["<machine>:22", "<machine>:11434", "<machine>:8700"],
+      "accept": ["mllab-pc:443"],
+      "deny": ["mllab-pc:22", "mllab-pc:11434", "mllab-pc:8700", "mllab-pc:445", "mllab-pc:139", "mllab-pc:135",
+               "mllab-pc:3389"],
     },
   ],
 }

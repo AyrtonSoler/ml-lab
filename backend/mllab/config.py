@@ -57,7 +57,12 @@ class Settings(BaseSettings):
     max_jobs_admin: int = 4
     guest_job_minutes: float = 60  # a guest's job is stopped (and kept) after this much running time; 0 = no limit
     guest_max_runs: int = 300  # stored runs per guest; they must delete old ones to start more
+    guest_runs_mb: int = 10_240  # disk used by one guest's saved runs (checkpoints, logs)
+    min_free_disk_gb: int = 20  # guests cannot upload or train when the data disk has less free space than this
     invite_max_hours: int = 24 * 14
+
+    # Largest request body for everything except dataset uploads, which stream with their own limit.
+    max_body_mb: int = 16
 
     @property
     def db_path(self) -> Path:

@@ -34,6 +34,7 @@ from .nn.graph import Graph, GraphError, infer
 from .runner import JobManager
 
 WATCH_SECONDS = 2.0
+WS_RECHECK_SECONDS = 30.0
 SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
@@ -42,7 +43,7 @@ SECURITY_HEADERS = {
     "Permissions-Policy": "camera=(self), microphone=(), geolocation=()",
     "Content-Security-Policy": (
         "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; "
-        "img-src 'self' data: blob:; connect-src 'self' ws: wss:; worker-src 'self' blob:; "
+        "img-src 'self' data: blob:; connect-src 'self'; worker-src 'self' blob:; "
         "frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
     ),
 }
@@ -201,6 +202,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(title="ML Lab", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.st = st
+    app.add_middleware(BodyLimit, limit=settings.max_body_mb * 2**20, exempt=("/api/datasets/upload",))
 
     @app.middleware("http")
     async def security(request: Request, call_next):
@@ -405,9 +407,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         limit = settings.max_jobs_admin if u.is_admin else settings.max_jobs_per_user
         if len(st.manager.active(u.id)) >= limit:
             raise HTTPException(429, f"limit of {limit} simultaneous job(s) reached")
-        if not u.is_admin and st.db.count_runs(u.id) >= settings.guest_max_runs:
-            raise HTTPException(429, f"you have {settings.guest_max_runs} saved runs, the most a guest can keep. "
-                                     "Delete some to train again")
+        if not u.is_admin:
+            if st.db.count_runs(u.id) >= settings.guest_max_runs:
+                raise HTTPException(429, f"you have {settings.guest_max_runs} saved runs, the most a guest can keep. "
+                                         "Delete some to train again")
+            _guest_disk_check(u)
 
         build_inputs = None
         ds_id = getattr(cfg, "dataset", None)
@@ -449,6 +453,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             st.lease.acquire(run_id)
         st.db.audit(u.id, "job.start", {"run": run_id, "kind": body.kind, "device": device, "gpu_lease": lease})
         return {"run": run_id, "device": device, "gpu_lease": lease}
+
+    def _guest_disk_check(u: User) -> None:
+        """Guests never fill the owner's disk: a floor of free space, and a cap on their saved runs."""
+        if _disk_free_gb(settings.data_dir) < settings.min_free_disk_gb:
+            raise HTTPException(507, "the lab is low on disk space. Ask the owner")
+        used = sum(_folder_bytes(settings.runs_dir / r["id"]) for r in st.db.list_runs(u.id, limit=100_000))
+        if used > settings.guest_runs_mb * 2**20:
+            raise HTTPException(429, f"your saved runs use {used / 2**30:.1f} GB, the most a guest can keep is "
+                                     f"{settings.guest_runs_mb / 1024:.0f} GB. Delete some to train again")
 
     # ------------------------------------------------------------------ networks
     def _nn_shape(ds: dict, recipe: Recipe) -> tuple[tuple[int, ...], int, str, int]:
@@ -868,6 +881,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         declared = request.headers.get("content-length")
         if declared and declared.isdigit() and int(declared) > limit:
             raise HTTPException(413, f"file too large (the limit is {limit // 2**20} MB)")
+        if not u.is_admin and _disk_free_gb(settings.data_dir) < settings.min_free_disk_gb:
+            raise HTTPException(507, "the lab is low on disk space. Ask the owner")
         tmp_dir = settings.cache_dir / "uploads"
         tmp_dir.mkdir(parents=True, exist_ok=True)
         tmp = tmp_dir / uuid.uuid4().hex
@@ -1001,7 +1016,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         sender = asyncio.create_task(_ws_sender(websocket, conn))
         try:
             while True:
-                msg = await websocket.receive_json()
+                try:
+                    msg = await asyncio.wait_for(websocket.receive_json(), WS_RECHECK_SECONDS)
+                except TimeoutError:
+                    # A quiet socket is re-checked too, so disabling an account cuts its live view.
+                    if st.accounts.get_session(websocket.cookies.get(SESSION_COOKIE)) is None:
+                        break
+                    continue
+                if not isinstance(msg, dict):
+                    continue
                 op, run_id = msg.get("op"), str(msg.get("run", ""))[:32]
                 if op == "subscribe":
                     run = st.db.get_run(run_id)
@@ -1043,6 +1066,44 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
 
 # ---------------------------------------------------------------------- helpers
+class BodyLimit:
+    """Refuses request bodies over `limit` bytes, declared or streamed, so no request can fill the server's memory
+    (uvicorn has no limit of its own). Exempt paths enforce their own limit while streaming."""
+
+    def __init__(self, app, limit: int, exempt: tuple[str, ...] = ()):
+        self.app, self.limit, self.exempt = app, limit, exempt
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or scope["path"] in self.exempt:
+            return await self.app(scope, receive, send)
+        declared = dict(scope["headers"]).get(b"content-length", b"")
+        if declared.isdigit() and int(declared) > self.limit:
+            resp = JSONResponse({"detail": "request body too large"}, status_code=413)
+            return await resp(scope, receive, send)
+        seen = 0
+
+        async def limited():
+            nonlocal seen
+            msg = await receive()
+            if msg["type"] == "http.request":
+                seen += len(msg.get("body", b""))
+                if seen > self.limit:
+                    raise HTTPException(413, "request body too large")
+            return msg
+
+        return await self.app(scope, limited, send)
+
+
+def _disk_free_gb(path: Path) -> float:
+    import shutil
+
+    return shutil.disk_usage(path).free / 2**30
+
+
+def _folder_bytes(p: Path) -> int:
+    return sum(f.stat().st_size for f in p.rglob("*") if f.is_file()) if p.is_dir() else 0
+
+
 def _user_out(u: User) -> dict:
     return {"id": u.id, "username": u.username, "role": u.role}
 
@@ -1052,7 +1113,8 @@ def _client_ip(request: Request, settings: Settings) -> str:
     if settings.trust_proxy_headers and host in ("127.0.0.1", "::1"):
         fwd = request.headers.get("x-forwarded-for")
         if fwd:
-            return fwd.split(",")[0].strip()
+            # The last entry is the one our proxy wrote; earlier ones come from the client and can be forged.
+            return fwd.split(",")[-1].strip()
     return host
 
 

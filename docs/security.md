@@ -17,8 +17,11 @@ threat model, the controls and the latest review.
 **Network**
 - The server listens on `127.0.0.1` only (the CLI warns if asked for another interface). Remote access goes through an
   SSH tunnel or Tailscale Serve over HTTPS. Never Funnel.
-- Tailscale guests are limited to `tcp:443` by a grant for `autogroup:shared` ([sharing.md](sharing.md)). The
-  Windows firewall is a second barrier.
+- Tailscale guests are limited to `tcp:443` of the shared machine by a grant for `autogroup:shared`
+  ([sharing.md](sharing.md)). That grant is the barrier for anything that arrives through Tailscale: on Windows,
+  Tailscale adds a firewall rule (`Tailscale-In`) that accepts all inbound traffic on its interface, so the Windows
+  firewall does not filter tailnet traffic. It still blocks the local network.
+- Ollama has no authentication. Guests must never reach port 11434, and the policy tests check it.
 
 **Identity**
 - Accounts by invitation only: a random 192-bit code that works once and expires. Only its hash is stored, and the
@@ -26,10 +29,11 @@ threat model, the controls and the latest review.
 - Passwords use argon2id (10 characters minimum), with constant timing when the user does not exist.
 - Sessions: a random token in an `HttpOnly`, `Secure`, `SameSite=Strict` cookie. The database stores only its
   SHA-256, and it expires after 12 hours. Changing the password or disabling the account ends all its sessions (the
-  WebSocket re-checks the session on every client message and closes when the check fails).
+  WebSocket re-checks the session on every client message and every 30 seconds, and closes when the check fails).
 - CSRF: a per-session token in `X-CSRF-Token` on every write, plus an `Origin` check, also on the WebSocket.
-- Sign-in attempts are rate-limited per client and user (and, more loosely, per user overall). Invitation redemption
-  is rate-limited per client.
+- Sign-in attempts are rate-limited per client and user, and more loosely per user and per client overall, so a client
+  cannot try name after name. Behind a proxy on the same machine the client address is the last `X-Forwarded-For`
+  entry, the one the proxy wrote. Invitation redemption is rate-limited per client.
 
 **Authorization**
 - Every route except `/api/health`, sign-in and redemption requires a session. Admin routes require the admin role.
@@ -44,10 +48,14 @@ threat model, the controls and the latest review.
 - Models are defined as a validated JSON graph, with shape inference, a parameter limit and a GPU memory estimate
   before training.
 - Weights load with `torch.load(weights_only=True)`; no user pickles. NPZ files load with `allow_pickle=False`.
+- Request bodies are capped (16 MB) before they are read, so no request can fill the server's memory. Uploads stream
+  with their own limit.
 - Uploads: data formats only, size limited while the file arrives, image ZIPs read in memory (never extracted to
-  disk) with limits on file count and uncompressed size, sanitized names, a per-user quota.
+  disk) with limits on file count and uncompressed size, sanitized names, a per-user quota. Parquet and NPZ headers
+  are checked first: a small file that declares gigabytes once decompressed is refused before anything is allocated.
 - Each job runs in its own process. Guests get one job at a time, a time limit per job (it stops and keeps what was
-  trained) and a cap on saved runs.
+  trained) and a cap on saved runs, by count and by disk space. Guests cannot upload or train when the disk has less
+  than 20 GB free.
 
 **The owner comes first**
 - While the owner uses the PC, a game is running, the owner has a job running or guest training is blocked, guests get
@@ -55,7 +63,7 @@ threat model, the controls and the latest review.
   internet.
 
 **Browser**
-- Strict CSP (`script-src 'self'`, no inline), `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `nosniff`,
+- Strict CSP (`script-src 'self'`, no inline, connections only to the lab itself), `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `nosniff`,
   `Referrer-Policy: no-referrer`, and a `Permissions-Policy` that allows the camera only for the lab itself (for the
   drawing demo; the browser shrinks the image and sends only the version at the model's input size).
 - HTML run reports escape every value and are served with a CSP that forbids scripts.
@@ -80,3 +88,25 @@ deletion) were reviewed.
   redemptions. It is now per client. Codes are 192 bits, so guessing them is not feasible.
 - Accepted risks: a guest can keep the CPU busy with short inference requests (serialized, with bounded sizes). The
   Tailscale identity header (`Tailscale-User-Login`) is not used for sign-in; the lab's own account is a second layer.
+
+## Review before sharing (December 2026)
+
+The code and the host were checked again before opening the lab to guests.
+
+**Fixed in the code**
+- Request bodies had no size limit: a large enough request to the sign-in page could use up the server's memory.
+- A client could try many usernames without being rate-limited, and each try costs an argon2 hash.
+- The client address behind a proxy came from the first `X-Forwarded-For` entry, which the client can write.
+- A small Parquet or NPZ upload could declare gigabytes of data and the server would try to allocate them.
+- A guest could fill the disk with saved runs (300 runs of a large model). Runs now have a disk cap per guest and a
+  floor of free disk space.
+- A quiet WebSocket of a disabled account stayed open until the client sent something.
+
+**Found on the host (Windows)**
+- The current tailnet policy allows every port. Before sharing, the guest grant in
+  [`tailscale-policy.example.hujson`](tailscale-policy.example.hujson) is required, not optional: without it a guest
+  reaches file sharing (445), SSH and Ollama.
+- The `Tailscale-In` firewall rule accepts everything on the Tailscale interface (see Network above).
+- SSH accepts keys only. Remote Desktop and WinRM are off, SMBv1 is off, Defender and tamper protection are on.
+- The lab runs under the owner's account. A dedicated account without administrator rights, with write access only to
+  the lab's data folders, would limit the damage of a bug in the lab.
