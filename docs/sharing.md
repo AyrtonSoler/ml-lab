@@ -51,12 +51,28 @@ and the lab's own port stay denied.
 here: Tailscale adds a rule (`Tailscale-In`) that accepts all traffic on its interface. Without the grant, a guest
 would reach file sharing, SSH and Ollama, which has no password.
 
-## 3. Share the machine
+## 3. Harden the PC (Windows)
+
+Two scripts, from an administrator terminal on the PC:
+
+```powershell
+# A second barrier: tailnet devices that are not yours reach TCP 443 only, whatever the tailnet policy says.
+# Re-run it after adding a device of your own to the tailnet.
+powershell -ExecutionPolicy Bypass -File C:\mllab\app\scripts\windows\tailnet-guard.ps1
+
+# Run the lab under its own account without administrator rights (see the script header for every step).
+powershell -ExecutionPolicy Bypass -File C:\mllab\app\scripts\windows\service-account.ps1
+```
+
+If a supervisor from another project shares the PC (game mode, presence), make sure no ordinary account can write
+the scripts it runs. `service-account.ps1` warns when that folder is open to everyone.
+
+## 4. Share the machine
 
 **Admin console → Machines → (the PC) → Share…**, then invite by email or copy the link. The guest needs their own
 Tailscale account, which is free. A shared machine is quarantined: it cannot start connections to your devices.
 
-## 4. Create their ML Lab account
+## 5. Create their ML Lab account
 
 In the lab, open **Admin → Invite someone**. Write a note saying who it is for, choose when it expires and copy the
 link. It works **once**, it is shown only once, and the code travels in the `#invite=…` fragment, which the browser

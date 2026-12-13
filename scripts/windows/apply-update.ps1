@@ -16,8 +16,8 @@ if ($Staging -eq (Resolve-Path -LiteralPath $Target -ErrorAction SilentlyContinu
 $task = Get-ScheduledTask -TaskName 'MLLab' -ErrorAction SilentlyContinue
 if ($task) {
     Stop-ScheduledTask -TaskName 'MLLab'
-    # The task runs cmd -> uv -> python; stop the server and its job processes.
-    Get-CimInstance Win32_Process -Filter "Name='python.exe'" |
+    # The task runs cmd -> mllab.exe (or uv) -> python; stop the server and its job processes.
+    Get-CimInstance Win32_Process -Filter "Name='python.exe' OR Name='mllab.exe'" |
         Where-Object { $_.CommandLine -like '*mllab*' } |
         ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 }

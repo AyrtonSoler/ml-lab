@@ -53,6 +53,8 @@ threat model, the controls and the latest review.
 - Uploads: data formats only, size limited while the file arrives, image ZIPs read in memory (never extracted to
   disk) with limits on file count and uncompressed size, sanitized names, a per-user quota. Parquet and NPZ headers
   are checked first: a small file that declares gigabytes once decompressed is refused before anything is allocated.
+- The server runs under its own Windows account without administrator rights (`service-account.ps1`), so even a bug
+  that let someone run code could not read the owner's files or change installed programs.
 - Each job runs in its own process. Guests get one job at a time, a time limit per job (it stops and keeps what was
   trained) and a cap on saved runs, by count and by disk space. Guests cannot upload or train when the disk has less
   than 20 GB free.
@@ -103,10 +105,17 @@ The code and the host were checked again before opening the lab to guests.
 - A quiet WebSocket of a disabled account stayed open until the client sent something.
 
 **Found on the host (Windows)**
-- The current tailnet policy allows every port. Before sharing, the guest grant in
-  [`tailscale-policy.example.hujson`](tailscale-policy.example.hujson) is required, not optional: without it a guest
+- The tailnet policy allowed every port. The guest grant in
+  [`tailscale-policy.example.hujson`](tailscale-policy.example.hujson) is required before sharing: without it a guest
   reaches file sharing (445), SSH and Ollama.
 - The `Tailscale-In` firewall rule accepts everything on the Tailscale interface (see Network above).
+  [`tailnet-guard.ps1`](../scripts/windows/tailnet-guard.ps1) adds block rules that win over it: devices that are not
+  the owner's reach TCP 443 only.
+- The lab ran under the owner's account, an administrator. [`service-account.ps1`](../scripts/windows/service-account.ps1)
+  moves it to an account without administrator rights that can sign in only as a batch job, reads the app, writes only
+  the lab's data, logs and cache, and is denied write access to folders any account could write (game launchers).
+  Python and the environment live inside the lab folder as real copies, so the account needs nothing from anyone's
+  profile.
+- Folders created at the root of `C:` inherit "Authenticated Users: Modify". The lab folder no longer does, and a
+  supervisor folder whose scripts run as the owner must not either.
 - SSH accepts keys only. Remote Desktop and WinRM are off, SMBv1 is off, Defender and tamper protection are on.
-- The lab runs under the owner's account. A dedicated account without administrator rights, with write access only to
-  the lab's data folders, would limit the damage of a bug in the lab.
