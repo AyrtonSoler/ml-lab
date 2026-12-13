@@ -200,7 +200,7 @@ export function LogSlider({ label, value, lo, hi, onChange, digits = 3 }: {
       <span>{label}</span>
       <input type="range" min={0} max={1000} value={pos}
         onChange={(e) => onChange(+(lo * (hi / lo) ** (Number(e.target.value) / 1000)).toPrecision(2))} />
-      <output>{value.toFixed(digits).replace(/0+$/, '').replace(/\.$/, '')}</output>
+      <output>{digits > 0 ? value.toFixed(digits).replace(/0+$/, '').replace(/\.$/, '') : value.toFixed(0)}</output>
     </label>
   )
 }

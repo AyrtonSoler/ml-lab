@@ -32,6 +32,12 @@ import { Convolution } from './Convolution'
 import { Pooling } from './Pooling'
 import { Residual } from './Residual'
 import { Saliency } from './Saliency'
+import { Rnn } from './Rnn'
+import { LstmGru } from './LstmGru'
+import { Embeddings } from './Embeddings'
+import { Attention } from './Attention'
+import { Transformers } from './Transformers'
+import { Sampling } from './Sampling'
 
 /** Written topics, by slug. A topic listed in the syllabus but missing here shows as "not written yet". */
 export const TOPICS: Record<string, ComponentType> = {
@@ -68,4 +74,10 @@ export const TOPICS: Record<string, ComponentType> = {
   pooling: Pooling,
   residual: Residual,
   saliency: Saliency,
+  rnn: Rnn,
+  'lstm-gru': LstmGru,
+  embeddings: Embeddings,
+  attention: Attention,
+  transformers: Transformers,
+  sampling: Sampling,
 }
