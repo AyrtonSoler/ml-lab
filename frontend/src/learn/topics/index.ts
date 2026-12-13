@@ -1,4 +1,5 @@
 import type { ComponentType } from 'react'
+import { Clustering } from './Clustering'
 import { DataFeatures } from './DataFeatures'
 import { DecisionTrees } from './DecisionTrees'
 import { Ensembles } from './Ensembles'
@@ -7,7 +8,9 @@ import { Knn } from './Knn'
 import { LinearRegression } from './LinearRegression'
 import { LogisticRegression } from './LogisticRegression'
 import { LossFunctions } from './LossFunctions'
+import { NaiveBayes } from './NaiveBayes'
 import { Overfitting } from './Overfitting'
+import { Projections } from './Projections'
 import { Splits } from './Splits'
 import { Svm } from './Svm'
 import { WhatAModelLearns } from './WhatAModelLearns'
@@ -26,4 +29,7 @@ export const TOPICS: Record<string, ComponentType> = {
   'decision-trees': DecisionTrees,
   ensembles: Ensembles,
   svm: Svm,
+  'naive-bayes': NaiveBayes,
+  clustering: Clustering,
+  projections: Projections,
 }
