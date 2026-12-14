@@ -1041,7 +1041,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         finally:
             sender.cancel()
             st.hub.remove(conn)
-            with contextlib.suppress(RuntimeError):
+            # The browser may have closed it already (tab closed): nothing to report then.
+            with contextlib.suppress(RuntimeError, WebSocketDisconnect):
                 await websocket.close()
 
     # ------------------------------------------------------------------ static frontend
