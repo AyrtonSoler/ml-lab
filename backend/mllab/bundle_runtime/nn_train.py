@@ -94,53 +94,12 @@ def load_table(path: str, cfg: dict) -> Data:
 
 
 def load_images(path: str, cfg: dict) -> Data:
-    import fit_tabular as F
+    import image_data
 
     c, h, w = cfg["input_shape"]
-    p = Path(path)
-    if p.suffix == ".npz":
-        z = np.load(p, allow_pickle=False)
-        x, y = z["images"], z["labels"].astype(np.int64)
-        if x.ndim == 3:
-            x = x[..., None]
-    else:
-        from PIL import Image
-
-        index = {name: i for i, name in enumerate(cfg["classes"])}
-        xs, ys = [], []
-        for sub in sorted(q for q in p.iterdir() if q.is_dir()):
-            if sub.name not in index:
-                print(f"folder {sub.name} is not one of the model's classes; left out")
-                continue
-            for f in sorted(sub.iterdir()):
-                try:
-                    img = Image.open(f).convert("L" if c == 1 else "RGB").resize((w, h))
-                except OSError:
-                    continue
-                a = np.asarray(img, dtype=np.uint8)
-                xs.append(a[:, :, None] if a.ndim == 2 else a)
-                ys.append(index[sub.name])
-        if not xs:
-            sys.exit(f"no images found in {path}")
-        x, y = np.stack(xs), np.asarray(ys, dtype=np.int64)
-    if x.shape[1:] != (h, w, c):
-        sys.exit(f"the images are {x.shape[1:]}, the network reads {(h, w, c)} (height, width, channels)")
-    r = cfg["recipe"]
-    idx = np.arange(len(y))
-    if cfg["max_rows"] and len(idx) > cfg["max_rows"]:
-        from sklearn.model_selection import train_test_split
-
-        idx, _ = F.tts(train_test_split, idx, y, len(idx) - cfg["max_rows"], cfg["seed"])
-        idx = np.sort(idx)
-    rel = F.split_indices(len(idx), y[idx] if r["stratify"] else None, r["val"], r["test"], r["seed"], r["stratify"])
     d = Data()
-    for k, ix in rel.items():
-        sel = np.sort(idx[ix])
-        d.X[k] = np.ascontiguousarray(x[sel].transpose(0, 3, 1, 2))
-        d.y[k] = y[sel]
-    sample = d.X["train"][:: max(1, len(d.X["train"]) // 10000)].astype(np.float32) / 255
-    d.mean = [round(float(v), 5) for v in sample.mean(axis=(0, 2, 3))]
-    d.std = [round(float(v), 5) or 1.0 for v in sample.std(axis=(0, 2, 3))]
+    d.X, d.y, d.mean, d.std = image_data.load(path, cfg["classes"], (h, w, c), cfg["recipe"], cfg["max_rows"],
+                                              cfg["seed"])
     return d
 
 

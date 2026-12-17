@@ -61,7 +61,7 @@ def uses_gpu(_cfg: Config) -> bool:
     return False
 
 
-ALGOS = {"dqn": agents.DQN, "ppo": agents.PPO, "neuro": agents.Neuro}
+ALGOS = agents.ALGOS
 OUT_KIND = {"dqn": "q", "ppo": "prob", "neuro": "logits"}
 
 

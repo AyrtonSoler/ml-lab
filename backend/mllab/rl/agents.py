@@ -156,6 +156,9 @@ class DQN:
     def state(self):
         return self.q.state_dict()
 
+    def load_state(self, state) -> None:
+        self.q.load_state_dict(state)
+
 
 # ================================================================================================== PPO
 class PPO:
@@ -252,6 +255,10 @@ class PPO:
         return {**{f"actor.{k}": v for k, v in self.actor.state_dict().items()},
                 **{f"critic.{k}": v for k, v in self.critic.state_dict().items()}}
 
+    def load_state(self, state) -> None:
+        self.actor.load_state_dict({k[6:]: v for k, v in state.items() if k.startswith("actor.")})
+        self.critic.load_state_dict({k[7:]: v for k, v in state.items() if k.startswith("critic.")})
+
 
 # ================================================================================================== neuroevolution
 class Neuro:
@@ -326,3 +333,9 @@ class Neuro:
         import torch
 
         return {"weights": torch.from_numpy(self.best_w.copy())}
+
+    def load_state(self, state) -> None:
+        self.best_w = state["weights"].numpy().astype(np.float32)
+
+
+ALGOS = {"dqn": DQN, "ppo": PPO, "neuro": Neuro}

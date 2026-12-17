@@ -88,7 +88,8 @@ def _nn(run: dict, run_dir: Path) -> dict[str, bytes]:
         "input_shape": meta["input_shape"], "numeric": num, "categorical": cat, "onehot": onehot,
         "recipe": {"val": recipe.get("val", 0.15), "test": recipe.get("test", 0.15), "seed": recipe.get("seed", 0),
                    "stratify": recipe.get("stratify", True), "missing": recipe.get("missing", "median"),
-                   "scaling": recipe.get("scaling", "standard")},
+                   "scaling": recipe.get("scaling", "standard"),
+                   "use_predefined_split": recipe.get("use_predefined_split", True)},
         "max_rows": cfg.get("max_rows"), "seed": cfg.get("seed", 0),
         "train": TrainCfg.model_validate(cfg.get("train", {})).model_dump(),
     })
@@ -100,6 +101,7 @@ def _nn(run: dict, run_dir: Path) -> dict[str, bytes]:
         req += ["pandas", "pyarrow  # Parquet files", "scikit-learn  # train.py only"]
     else:
         files["fit_tabular.py"] = _runtime("fit_tabular.py")  # the split
+        files["image_data.py"] = _runtime("image_data.py")
         req += ["pillow", "scikit-learn  # train.py only"]
     files["requirements.txt"] = ("\n".join(req) + "\n").encode()
     files["README.md"] = _nn_readme(title, run, model_meta, spec).encode()
@@ -111,7 +113,8 @@ PREPROCESS_ROW = "| `preprocess.py`, `preprocess.json` | Raw rows to the numbers
 
 def _metrics_line(run: dict) -> str:
     s = run.get("summary") or {}
-    keys = [k for k in ("test_acc", "test_r2", "val_acc", "val_r2", "accuracy", "r2", "rmse", "f1") if k in s]
+    keys = [k for k in ("test_acc", "test_r2", "val_acc", "val_r2", "accuracy", "r2", "rmse", "f1", "test_rmse",
+                        "val_bpc", "eval_return") if k in s]
     return ", ".join(f"{k.replace('_', ' ')} {s[k]:.4g}" for k in keys if isinstance(s[k], int | float))
 
 
@@ -173,7 +176,7 @@ complete copy of this folder with the new weights to `retrained/`. Edit `train_c
 | `predict.py` | `Predictor` for your code, and the command line |
 | `train.py`, `train_config.json` | Training outside the lab, with this run's settings |
 | `fit_tabular.py` | The lab's data preparation and train / validation / test split |
-{PREPROCESS_ROW if spec else ''}"""
+{PREPROCESS_ROW if spec else '| `image_data.py` | Reading image folders and .npz files, as the lab does |' + chr(10)}"""
 
 
 # ------------------------------------------------------------------------------------------ classic models
@@ -314,8 +317,255 @@ complete copy of this folder with the new model to `retrained/`. With the same d
 {pre_row}"""
 
 
+# ------------------------------------------------------------------------------------------ sequences
+DEFAULT_RECIPE = {"val": 0.15, "test": 0.15, "seed": 0, "stratify": True, "use_predefined_split": True}
+IMAGE_FILES = "| `image_data.py`, `fit_tabular.py` | Reading images and the lab's train / validation / test split |\n"
+
+
+def _seq(run: dict, run_dir: Path) -> dict[str, bytes]:
+    from .nn.seq import SeqTrain
+
+    meta = json.loads((run_dir / "model.json").read_text(encoding="utf-8"))
+    cfg = run["config"]
+    mode = meta["mode"]
+    if mode == "rows" and not meta.get("img_shape"):
+        raise _retrain_first()
+    column = meta.get("column") or cfg.get("column")
+    if mode == "forecast" and not column:
+        report = run_dir / "eval.json"
+        column = json.loads(report.read_text(encoding="utf-8")).get("column") if report.is_file() else None
+    model_meta = {**meta, "column": column, "run": run["id"]}
+    files: dict[str, bytes] = {
+        "seq_model.py": _runtime("seq_model.py"), "weights.pt": _weights(run_dir).read_bytes(),
+        "predict.py": _runtime("seq_predict.py"), "train.py": _runtime("seq_train.py"),
+        "model_meta.json": _json(model_meta),
+        "train_config.json": _json({
+            "mode": mode, "model": meta["model"], "train": SeqTrain.model_validate(cfg.get("train", {})).model_dump(),
+            "window": cfg.get("window", meta["block"]), "max_rows": cfg.get("max_rows"), "seed": cfg.get("seed", 0),
+            "column": column, "classes": meta.get("classes"), "img_shape": meta.get("img_shape"),
+            "recipe": DEFAULT_RECIPE}),
+    }
+    req = ["torch>=2.6", "numpy"]
+    if mode == "forecast":
+        req += ["pandas", "pyarrow  # Parquet files"]
+    if mode == "rows":
+        files["image_data.py"] = _runtime("image_data.py")
+        files["fit_tabular.py"] = _runtime("fit_tabular.py")
+        req += ["pillow", "scikit-learn  # train.py only"]
+    files["requirements.txt"] = ("\n".join(req) + "\n").encode()
+    files["README.md"] = _seq_readme(run, model_meta).encode()
+    return files
+
+
+def _seq_readme(run: dict, m: dict) -> str:
+    arch = {"rnn": "RNN", "lstm": "LSTM", "gru": "GRU", "transformer": "Transformer"}[m["model"]["arch"]]
+    mode = m["mode"]
+    if mode == "text":
+        title = f"{arch} character-level language model"
+        what = (f"It reads up to {m['block']} characters and gives the probability of the next one, over "
+                f"{len(m['vocab'])} characters it knows. Generating text means picking a character from those "
+                "probabilities, adding it and repeating.")
+        use = 'python predict.py "Once upon a time" --chars 300 --temperature 0.8'
+        code = 'print(p.generate("Once upon a time", chars=300, temperature=0.8))\nprint(p.next_char("Once upo"))'
+        data = "text.txt"
+    elif mode == "forecast":
+        title = f"{arch} forecasting {m['column']}"
+        what = (f"It reads the last {m['block']} values of `{m['column']}` and predicts the next one. Further ahead, "
+                "each prediction is fed back in as if it had happened, so errors add up.")
+        use = "python predict.py series.csv --steps 10"
+        code = "print(p.predict_next(values))\nprint(p.forecast(values, steps=10))"
+        data = "series.csv"
+    else:
+        h, w, c = m["img_shape"]
+        title = f"{arch} image classifier, reading rows"
+        what = (f"It reads a {w}×{h} image one row of pixels at a time ({h} steps of {c * w} values) and picks one "
+                f"of {len(m['classes'])} classes.")
+        use = "python predict.py photo.png"
+        code = 'print(p.predict(["photo.png"]))'
+        data = "images/  # one subfolder per class"
+    metrics = _metrics_line(run)
+    return f"""# {title}
+
+Exported from ML Lab, run `{run['id']}`.{f' Results in the lab: {metrics}.' if metrics else ''}
+
+{what}
+
+## Use it
+
+```bash
+pip install -r requirements.txt
+{use}
+```
+
+```python
+from predict import Predictor
+
+p = Predictor()
+{code}
+```
+
+## Train it again
+
+```bash
+python train.py {data}
+```
+
+With the settings in `train_config.json`, the ones this run used. It writes a complete copy of this folder with
+the new weights to `retrained/`. On the CPU, with the same data, the weights come out the same as in the lab.
+
+## Files
+
+| File | What it is |
+|---|---|
+| `seq_model.py` | The network (PyTorch) and text generation |
+| `weights.pt` | The trained weights (`torch.load(..., weights_only=True)`) |
+| `model_meta.json` | Window, vocabulary or classes, scaling |
+| `predict.py` | `Predictor` for your code, and the command line |
+| `train.py`, `train_config.json` | Training outside the lab, with this run's settings |
+{IMAGE_FILES if mode == "rows" else ""}"""
+
+
+# ------------------------------------------------------------------------------------------ autoencoders
+def _vae(run: dict, run_dir: Path) -> dict[str, bytes]:
+    meta = json.loads((run_dir / "model.json").read_text(encoding="utf-8"))
+    cfg = run["config"]
+    files: dict[str, bytes] = {
+        "vae_model.py": _runtime("vae_model.py"), "weights.pt": _weights(run_dir).read_bytes(),
+        "predict.py": _runtime("vae_predict.py"), "train.py": _runtime("vae_train.py"),
+        "image_data.py": _runtime("image_data.py"), "fit_tabular.py": _runtime("fit_tabular.py"),
+        "model_meta.json": _json({**meta, "run": run["id"]}),
+        "train_config.json": _json({
+            "variant": meta["variant"], "latent": meta["latent"], "hidden": meta["hidden"], "shape": meta["shape"],
+            "classes": meta.get("classes"), "beta": cfg.get("beta", 1.0), "epochs": cfg.get("epochs", 20),
+            "lr": cfg.get("lr", 1e-3), "batch_size": cfg.get("batch_size", 256), "max_rows": cfg.get("max_rows"),
+            "seed": cfg.get("seed", 0), "recipe": DEFAULT_RECIPE}),
+        "requirements.txt": b"torch>=2.6\nnumpy\npillow\nscikit-learn  # train.py only\n",
+    }
+    c, h, w = meta["shape"]
+    vae = meta["variant"] == "vae"
+    name = "Variational autoencoder" if vae else "Autoencoder"
+    s = run.get("summary") or {}
+    result = f" Validation loss in the lab: {s['val_loss']:.4g}." if "val_loss" in s else ""
+    files["README.md"] = f"""# {name}, {w}×{h} images, {meta['latent']} latent dimensions
+
+Exported from ML Lab, run `{run['id']}`.{result}
+
+The encoder squeezes each {w}×{h} {'grayscale' if c == 1 else 'color'} image into {meta['latent']} numbers (its point
+in the latent space); the decoder turns any such point back into an image.
+{'Being variational, points drawn from a standard normal distribution decode into new, plausible images.' if vae else
+ 'A plain autoencoder: decoding points far from where its training images landed gives odd images.'}
+
+## Use it
+
+```bash
+pip install -r requirements.txt
+python predict.py encode photo.png
+python predict.py decode {' '.join(['0.5'] * meta['latent'])} --out decoded.png
+python predict.py sample 16 --out samples.png
+```
+
+```python
+from predict import Autoencoder
+
+ae = Autoencoder()
+z = ae.encode(["photo.png"])
+ae.save_grid(ae.decode(z), "reconstructed.png")
+```
+
+## Train it again
+
+```bash
+python train.py images/   # one subfolder per class, or an .npz with images and labels
+```
+
+With the settings in `train_config.json`, the ones this run used. It writes a complete copy of this folder with
+the new weights to `retrained/`. On the CPU, with the same images, the weights come out the same as in the lab.
+
+## Files
+
+| File | What it is |
+|---|---|
+| `vae_model.py` | Encoder and decoder (PyTorch) |
+| `weights.pt` | The trained weights (`torch.load(..., weights_only=True)`) |
+| `model_meta.json` | Image size, latent size, layers |
+| `predict.py` | `Autoencoder` for your code, and the command line |
+| `train.py`, `train_config.json` | Training outside the lab, with this run's settings |
+{IMAGE_FILES}"""
+    return files
+
+
+# ------------------------------------------------------------------------------------------ reinforcement learning
+def _rl(run: dict, run_dir: Path) -> dict[str, bytes]:
+    from .jobs.rl import Config
+    from .rl import envs
+
+    if not (run_dir / "policy.pt").is_file():
+        raise BundleError("this run has no saved agent")
+    cfg = Config.model_validate(run["config"]).model_dump()
+    env_cls = envs.ENVS[cfg["env"]]
+    algo = {"dqn": "DQN (deep Q-network)", "ppo": "PPO (proximal policy optimization)",
+            "neuro": "neuroevolution (a genetic algorithm over the weights)"}[cfg["algo"]]
+    s = run.get("summary") or {}
+    files = {
+        "agents.py": (RUNTIME.parent / "rl" / "agents.py").read_bytes(),
+        "envs.py": (RUNTIME.parent / "rl" / "envs.py").read_bytes(),
+        "policy.pt": (run_dir / "policy.pt").read_bytes(),
+        "play.py": _runtime("rl_play.py"), "train.py": _runtime("rl_train.py"),
+        "train_config.json": _json(cfg),
+        "requirements.txt": b"torch>=2.6\nnumpy\n",
+    }
+    net = f"{env_cls.OBS} → {' → '.join(map(str, cfg['hidden']))} → {len(env_cls.ACTIONS)}"
+    result = f" Mean reward in the lab over 10 games: {s['eval_return']:.4g}." if "eval_return" in s else ""
+    files["README.md"] = f"""# {envs.NAMES[cfg['env']]} agent, trained with {algo.split(' (')[0]}
+
+Exported from ML Lab, run `{run['id']}`.{result}
+
+The agent sees {env_cls.OBS} numbers ({', '.join(env_cls.FEATURES)}) and picks one of {len(env_cls.ACTIONS)} actions
+({', '.join(env_cls.ACTIONS)}) with a network of {net} units, trained with {algo}.
+
+## Use it
+
+```bash
+pip install -r requirements.txt
+python play.py --games 5
+```
+
+```python
+from play import load_agent
+
+agent, Game = load_agent()
+env = Game(seed=1)
+obs, done = env.reset(), False
+while not done:
+    obs, reward, done = env.step(agent.act(obs))
+```
+
+To control your own game, give `agent.act` the same {env_cls.OBS} numbers, scaled as `envs.py` does.
+
+## Train it again
+
+```bash
+python train.py
+```
+
+With the settings in `train_config.json`, the ones this run used. It writes a complete copy of this folder with
+the new `policy.pt` to `retrained/`.
+
+## Files
+
+| File | What it is |
+|---|---|
+| `policy.pt` | The trained network (`torch.load(..., weights_only=True)`) |
+| `play.py` | Loads the agent and plays |
+| `agents.py` | The lab's DQN, PPO and neuroevolution code |
+| `envs.py` | The lab's games (numpy only) |
+| `train.py`, `train_config.json` | Training outside the lab, with this run's settings |
+"""
+    return files
+
+
 # ------------------------------------------------------------------------------------------ public
-BUILDERS = {"nn": _nn, "classic": _classic}
+BUILDERS = {"nn": _nn, "classic": _classic, "seq": _seq, "vae": _vae, "rl": _rl}
 
 
 def files(run: dict, run_dir: Path) -> dict[str, bytes]:
@@ -353,5 +603,5 @@ def listing(run: dict, run_dir: Path) -> list[dict]:
             name = info.filename.split("/", 1)[1]
             text = z.read(info).decode() if name.endswith(TEXT) else None
             out.append({"path": name, "size": info.file_size, "text": text})
-    order = ["README.md", "predict.py", "model.py", "train.py"]
+    order = ["README.md", "predict.py", "play.py", "model.py", "train.py"]
     return sorted(out, key=lambda f: (order.index(f["path"]) if f["path"] in order else len(order), f["path"]))
