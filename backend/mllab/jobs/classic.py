@@ -16,6 +16,7 @@ from ..classic.algorithms import ALGORITHMS
 from ..classic.ctx import Ctx
 from ..classic.data import View, load, points_payload
 from ..classic.describe import describe
+from ..classic.saved import save as save_model
 from ..datasets.prepare import Recipe
 from ..telemetry import Telemetry
 
@@ -126,6 +127,9 @@ def run(cfg: Config, device: str, tel: Telemetry, run_dir: Path, inputs: dict | 
     )
 
     (run_dir / "eval.json").write_text(json.dumps(report, default=_np), encoding="utf-8")
+    # The model as data, for export (bundle_runtime/classic_model.py reads it back with numpy alone).
+    if save_model(cfg.algo, res, data, params, run_dir / "model") and data.transform:
+        (run_dir / "preprocess.json").write_text(json.dumps(data.transform), encoding="utf-8")
     (run_dir / "visuals.json").write_text(json.dumps(rec.last, default=_np), encoding="utf-8")
 
     headline: dict[str, Any] = {"algo": cfg.algo, "seconds": report["seconds"], "dropped_messages": tel.dropped}

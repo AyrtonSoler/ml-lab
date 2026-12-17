@@ -28,6 +28,7 @@ class NNData:
     std: list[float] | None = None
     y_mean: float = 0.0  # regression target standardization (train split)
     y_std: float = 1.0
+    transform: dict = field(default_factory=dict)  # tabular: the fitted preparation as data (datasets/prepare.py)
 
     @property
     def n_out(self) -> int:
@@ -72,7 +73,8 @@ def load(inputs: dict, recipe: Recipe, max_rows: int | None, seed: int) -> NNDat
         if not recipe.target:
             raise ValueError("choose a target column to train a network")
         p = prepare_tabular(df, recipe)
-        d = NNData("tabular", p.task, p.classes, (p.X["train"].shape[1],), p.X, p.y, p.feature_names)
+        d = NNData("tabular", p.task, p.classes, (p.X["train"].shape[1],), p.X, p.y, p.feature_names,
+                   transform=p.transform)
         if p.task == "regression":
             d.y_mean = float(p.y["train"].mean())
             d.y_std = float(p.y["train"].std()) or 1.0

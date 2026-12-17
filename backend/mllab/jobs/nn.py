@@ -98,6 +98,8 @@ def run(cfg: Config, device: str, tel: Telemetry, run_dir: Path, inputs: dict | 
         "graph": cfg.graph.model_dump(), "input_shape": list(data.input_shape), "n_out": data.n_out,
         "task": data.task, "classes": data.classes, "kind": data.kind, "mean": data.mean, "std": data.std,
         "y_mean": data.y_mean, "y_std": data.y_std, "feature_names": data.feature_names[:500]}), encoding="utf-8")
+    if data.transform:  # what an exported model needs to read raw rows (bundle_runtime/preprocess.py)
+        (run_dir / "preprocess.json").write_text(json.dumps(data.transform), encoding="utf-8")
 
     # Tabular data: decision regions / prediction map in the same 2D view as the classic models.
     cdata = ClassicData(data.task, data.classes, data.feature_names, data.X, data.y)

@@ -52,6 +52,9 @@ class Prepared:
     # Numeric feature -> (a, b) so that the original value is a * scaled + b. Lets a tree say "age <= 42"
     # instead of "age <= 0.31". Missing for unscaled and encoded columns.
     unscale: dict[str, tuple[float, float]] = field(default_factory=dict)
+    # The fitted steps as plain data (see bundle_runtime/preprocess.py): what an exported model needs to read raw rows.
+    transform: dict = field(default_factory=dict)
+    pipeline: object = None  # the fitted ColumnTransformer itself (in memory only)
 
 
 def _split_indices(n: int, y: np.ndarray | None, r: Recipe) -> dict[str, np.ndarray]:
@@ -153,7 +156,8 @@ def prepare_tabular(df: pd.DataFrame, r: Recipe) -> Prepared:
     X_all = work[feats]
     ct.fit(X_all.iloc[splits["train"]])  # fitted on train only
     names = [str(n) for n in ct.get_feature_names_out()]
-    prep = Prepared(task=task, feature_names=names, classes=classes)
+    prep = Prepared(task=task, feature_names=names, classes=classes, pipeline=ct)
+    prep.transform = transform_spec(ct, num, cat, onehot, names)
     for k, ix in splits.items():
         prep.X[k] = np.asarray(ct.transform(X_all.iloc[ix]), dtype=np.float32)
         if y is not None:
@@ -176,6 +180,48 @@ def prepare_tabular(df: pd.DataFrame, r: Recipe) -> Prepared:
         "preview": {"columns": names[:30], "rows": np.round(prep.X["train"][:10, :30], 4).tolist()},
     }
     return prep
+
+
+def _scaler_entry(sc, j: int) -> dict:
+    """Column j of a fitted scaler as (x - sub) / div * mul + add, using the same operations sklearn does."""
+    from sklearn.preprocessing import MinMaxScaler, RobustScaler, StandardScaler
+
+    if isinstance(sc, StandardScaler):
+        return {"sub": float(sc.mean_[j]), "div": float(sc.scale_[j])}
+    if isinstance(sc, RobustScaler):
+        return {"sub": float(sc.center_[j]), "div": float(sc.scale_[j])}
+    if isinstance(sc, MinMaxScaler):
+        return {"mul": float(sc.scale_[j]), "add": float(sc.min_[j])}
+    return {}  # passthrough
+
+
+def transform_spec(ct, num: list[str], cat: list[str], onehot: bool, names_out: list[str]) -> dict:
+    """The fitted ColumnTransformer of prepare_tabular as plain JSON data, in its output order."""
+    spec: dict = {"version": 1, "numeric": [], "categorical": [], "features_out": names_out}
+    if num:
+        pipe = ct.named_transformers_["num"]
+        imp, sc = pipe.named_steps["impute"], pipe.named_steps["scale"]
+        j = 0
+        for c, fill in zip(num, imp.statistics_, strict=True):
+            if np.isnan(fill):  # every training value was missing: SimpleImputer drops the column
+                spec["numeric"].append({"name": c, "dropped": True})
+                continue
+            spec["numeric"].append({"name": c, "fill": float(fill), **_scaler_entry(sc, j)})
+            j += 1
+    if cat:
+        pipe = ct.named_transformers_["cat"]
+        enc, sc = pipe.named_steps["encode"], pipe.named_steps.get("scale")
+        j = 0
+        # Missing text reaches the imputer as None, which SimpleImputer (missing_values=nan) does not treat as
+        # missing: "no value" becomes a category of its own (null here), and the imputer never fills anything.
+        for c in cat:
+            entry = {"name": c, "encoding": "onehot" if onehot else "ordinal",
+                     "categories": [None if v is None else str(v) for v in enc.categories_[j]]}
+            if not onehot and sc is not None:
+                entry.update(_scaler_entry(sc, j))
+            spec["categorical"].append(entry)
+            j += 1
+    return spec
 
 
 def _split_info(p: Prepared, k: str) -> dict:
