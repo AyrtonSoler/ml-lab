@@ -10,6 +10,7 @@ import { RunActions } from './RunActions'
 import { SchemaForm, schemaDefaults } from './SchemaForm'
 import { col, useTheme } from '../theme'
 import { useWidth } from './SeqViews'
+import { asButton } from '../a11y'
 
 interface LatentMsg { step: number; x: number[]; y: number[]; label: number[]; classes: string[] | null; bounds: number[][] }
 interface ReconMsg { step: number; shape: number[]; orig: string[]; rec: string[] }
@@ -110,7 +111,7 @@ export function LatentDemo({ user }: { user: User }) {
             {R.runs.length === 0 && <p className="muted small">No runs yet.</p>}
             <ul>
               {R.runs.map((r) => (
-                <li key={r.id} className={r.id === R.selected ? 'active' : ''} onClick={() => open(r.id)}>
+                <li key={r.id} className={r.id === R.selected ? 'active' : ''} onClick={() => open(r.id)} {...asButton} aria-current={(r.id === R.selected) || undefined}>
                   <span className={`dot ${r.status}`} aria-hidden />
                   <span className="grow">{dsName(r.config.dataset)} · {kind(r)}, {String(r.config.latent)} dimensions</span>
                   {user.role === 'admin' && r.owner && r.owner !== user.username && <span className="tag">{r.owner}</span>}
@@ -127,7 +128,7 @@ export function LatentDemo({ user }: { user: User }) {
       </aside>
 
       <section className="bench-main">
-        {R.notice && <div className="notice-line">{R.notice}</div>}
+        {R.notice && <div className="notice-line" role="status">{R.notice}</div>}
         {!run && (
           <div className="empty-state">
             <h2>Squeeze images onto a map</h2>
@@ -258,7 +259,8 @@ function LatentMap({ msg, runId, manifold }: { msg: LatentMsg; runId: string | n
   }
   return (
     <div className="latent" ref={wrap}>
-      <canvas ref={ref} style={{ width: S, height: S, cursor: 'crosshair' }} onMouseMove={move} onMouseLeave={() => setHover(null)} />
+      <canvas ref={ref} style={{ width: S, height: S, cursor: 'crosshair' }} role="img"
+        aria-label="The latent space: each dot is an image placed by the encoder, colored by class. Hover to decode a point" onMouseMove={move} onMouseLeave={() => setHover(null)} />
       <div className="legend">
         {(msg.classes ?? []).slice(0, 10).map((c, k) => { const [r, g, b] = classColor(k); return <span key={k}><i style={{ background: `rgb(${r},${g},${b})` }} />{c}</span> })}
       </div>

@@ -150,7 +150,7 @@ export function HeroNet() {
 
   return (
     <figure className="hero-net">
-      <canvas ref={canvas} aria-label="A neural network learning to separate three spiral arms" />
+      <canvas ref={canvas} role="img" aria-label="A neural network learning to separate three spiral arms" />
       <figcaption>
         <span>Training in your browser right now</span>
         <span className="mono">step {stats.step.toLocaleString()} · {(100 * stats.acc).toFixed(0)}% correct</span>

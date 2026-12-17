@@ -97,7 +97,8 @@ export function Scatter({ id, numeric, all, defaultColor, prefer }: {
         </select></label>
       </div>
       {error && <p className="error">{error}</p>}
-      <canvas ref={canvas} style={{ width: W, height: H, display: 'block' }} />
+      <canvas ref={canvas} style={{ width: W, height: H, display: 'block' }} role="img"
+        aria-label={`Scatter plot of ${y} against ${x}${color ? `, colored by ${color}` : ''}`} />
       {data && (
         <div className="legend">
           {data.color?.kind === 'categorical' && data.color.categories.slice(0, 12).map((c, i) => (

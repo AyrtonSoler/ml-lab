@@ -17,8 +17,10 @@ GUEST_PW = "guest-password-123"
 def settings(tmp_path: Path) -> Settings:
     sup = tmp_path / "supervisor"
     sup.mkdir()
+    # min_free_disk_gb=0: the tests must not depend on the machine's free disk (CI runners have less than the
+    # default 20 GB); test_guest_disk_limits raises it to check the limit itself
     return Settings(data_dir=tmp_path / "data", cookie_secure=False, supervisor_status=sup / "status.json",
-                    static_dir=tmp_path / "no-frontend")
+                    static_dir=tmp_path / "no-frontend", min_free_disk_gb=0)
 
 
 @pytest.fixture

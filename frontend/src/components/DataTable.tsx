@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../api'
+import { asButton } from '../a11y'
 
 const ROW_H = 30
 const PAGE = 200
@@ -52,8 +53,9 @@ export function DataTable({ id, total, columns }: { id: string; total: number; c
       <div className="thead">
         <span className="td idx">#</span>
         {columns.map((c) => (
-          <span key={c} className="td th" title="Sort by this column" onClick={() =>
-            setSort((s) => (s?.col === c ? (s.desc ? null : { col: c, desc: true }) : { col: c, desc: false }))}>
+          <span key={c} className="td th" title="Sort by this column"
+            aria-sort={sort?.col === c ? (sort.desc ? 'descending' : 'ascending') : undefined}
+            onClick={() => setSort((s) => (s?.col === c ? (s.desc ? null : { col: c, desc: true }) : { col: c, desc: false }))} {...asButton}>
             {c}{sort?.col === c ? (sort.desc ? ' ▼' : ' ▲') : ''}
           </span>
         ))}

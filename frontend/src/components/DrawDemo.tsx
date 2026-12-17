@@ -3,6 +3,7 @@ import { api, type DatasetRow, type Run } from '../api'
 import { Pixels } from './NetViews'
 import { viridis } from './palette'
 import { col, useTheme } from '../theme'
+import { asButton } from '../a11y'
 
 interface Explain {
   probs: number[]; classes: string[] | null; target: number; saliency: string; hw: number[]; channels: number
@@ -181,7 +182,8 @@ export function DrawDemo() {
           </section>
           <section>
             <h3>Your drawing</h3>
-            <canvas ref={canvas} width={SIZE} height={SIZE} className="draw" onContextMenu={(e) => e.preventDefault()}
+            <canvas ref={canvas} width={SIZE} height={SIZE} className="draw" role="img"
+              aria-label="Drawing area: draw with the mouse, a finger or a pen; the camera button above is another way to give it an image" onContextMenu={(e) => e.preventDefault()}
               onPointerDown={(e) => { drawing.current = true; last.current = pos(e); canvas.current!.setPointerCapture(e.pointerId); stroke(e) }}
               onPointerMove={stroke} onPointerUp={() => { drawing.current = false; last.current = null; ask() }} />
             <video ref={video} hidden muted playsInline />
@@ -219,7 +221,7 @@ export function DrawDemo() {
               <p className="card-sub">How sure it is of each class. Click a class to see why it would pick that one instead.</p>
               <div className="probs">
                 {order.slice(0, 10).map(([p, i]) => (
-                  <div key={i} className={i === ex.target ? 'on' : ''} onClick={() => setTarget(i === target ? null : i)}>
+                  <div key={i} className={i === ex.target ? 'on' : ''} onClick={() => setTarget(i === target ? null : i)} {...asButton} aria-pressed={i === ex.target}>
                     <span className="name">{names[i] ?? i}</span>
                     <span className="bar-track"><span className="bar" style={{ width: `${Math.max(1, p * 100)}%` }} /></span>
                     <span className="pct">{(100 * p).toFixed(1)}%</span>
@@ -277,7 +279,8 @@ function Overlay({ base, heat, h, w, c }: { base: string; heat: string; h: numbe
     }
     ctx.putImageData(img, 0, 0)
   }, [base, heat, h, w, c])
-  return <canvas ref={ref} width={w} height={h} style={{ width: 200, height: 200, imageRendering: 'pixelated' }} />
+  return <canvas ref={ref} width={w} height={h} role="img" aria-label="Your drawing with the pixels that pushed the answer most lit up"
+    style={{ width: 200, height: 200, imageRendering: 'pixelated' }} />
 }
 
 function Strip({ values }: { values: number[] }) {

@@ -102,7 +102,8 @@ export function Editor2D({ onCreated }: { onCreated: (ds: DatasetRow) => void })
       <div className="row">
         {mode === 'draw' ? (
           <>
-            <canvas ref={canvas} style={{ width: SIZE, height: SIZE }} className="square draw"
+            <canvas ref={canvas} style={{ width: SIZE, height: SIZE }} className="square draw" role="img"
+              aria-label="Point editor: click to place points of the current class. Without a mouse, use Generate a shape"
               onMouseDown={(e) => { drag.current = true; paint(e) }} onMouseUp={() => { drag.current = false }}
               onMouseLeave={() => { drag.current = false }} onMouseMove={(e) => drag.current && brush > 1 && paint(e)}
               onContextMenu={(e) => e.preventDefault()} />

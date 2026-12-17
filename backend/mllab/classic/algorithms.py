@@ -38,6 +38,7 @@ class Result:
     importance_names: list[str] | None = None
     extra: dict = field(default_factory=dict)
     raw: Any = None  # what describe.py draws in "The model" when `model` is a wrapper (boosters, centroids)
+    pre: Any = None  # a fitted feature step applied before `model` (polynomial features + scaling), for saving
 
 
 @dataclass(frozen=True)
@@ -102,10 +103,12 @@ def _poly(ctx: Ctx, degree: int):
 
 
 class _LinearModel:
-    """Tiny holder so evaluation can read coefficients."""
+    """Tiny holder so evaluation can read coefficients, and saving can read the whole model."""
 
-    def __init__(self, coef: np.ndarray):
+    def __init__(self, coef: np.ndarray, W: np.ndarray | None = None, b: np.ndarray | None = None,
+                 logistic: bool = False):
         self.coef_ = coef
+        self.W, self.b, self.logistic = W, b, logistic
 
 
 def _gd(ctx: Ctx, p: LinearP, logistic: bool) -> Result:
@@ -171,11 +174,12 @@ def _gd(ctx: Ctx, p: LinearP, logistic: bool) -> Result:
     ctx.frame(p.epochs, predict, proba if logistic else None, force=True, label="final")
     coef = W if logistic else W[:, 0]
     return Result(
-        _LinearModel(coef.T if logistic else coef),
+        _LinearModel(coef.T if logistic else coef, W, b, logistic),
         predict,
         proba if logistic else None,
         importance_names=names,
         extra={"weights": np.round(coef, 5).tolist()[:50], "bias": np.round(b, 5).tolist()},
+        pre=poly,
     )
 
 
@@ -201,7 +205,7 @@ def run_linear(ctx: Ctx) -> Result:
 
     ctx.metric(1, **_scores(ctx, predict))
     ctx.frame(1, predict, force=True, label="exact solution")
-    return Result(m, predict, importance_names=names, extra={"intercept": float(m.intercept_)})
+    return Result(m, predict, importance_names=names, extra={"intercept": float(m.intercept_)}, pre=poly)
 
 
 def run_logistic(ctx: Ctx) -> Result:

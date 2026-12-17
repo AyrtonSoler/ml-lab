@@ -149,6 +149,9 @@ export class ApiError extends Error {
 
 let csrf: string | null = null
 
+/** A file of a run exported as Python code; text is null for binary files (weights). */
+export type CodeFile = { path: string; size: number; text: string | null }
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = {}
   if (body !== undefined) headers['content-type'] = 'application/json'
@@ -259,6 +262,8 @@ export const api = {
   metrics: (run: string) => request<{ columns: Record<string, (number | null)[]> }>('GET', `/api/runs/${run}/metrics`),
   exportUrl: (run: string, format: 'onnx' | 'pt2') => `/api/runs/${run}/export?format=${format}`,
   reportUrl: (run: string) => `/api/runs/${run}/report.html`,
+  code: (run: string) => request<{ folder: string; files: CodeFile[] }>('GET', `/api/runs/${run}/code`),
+  codeZipUrl: (run: string) => `/api/runs/${run}/code.zip`,
   exportFormats: () => request<{ onnx: boolean; pt2: boolean }>('GET', '/api/export/formats'),
   deleteRun: (run: string) => request('DELETE', `/api/runs/${run}`),
   checkpointUrl: (run: string, which: 'best' | 'last' | 'model' = 'best') => `/api/runs/${run}/checkpoint?which=${which}`,

@@ -115,7 +115,7 @@ export function Admin() {
       </aside>
 
       <section className="bench-main">
-        {error && <div className="notice-line" onClick={() => setError(null)}>{error}</div>}
+        {error && <div className="notice-line dismissable" role="alert">{error}<button className="small ghost" aria-label="Dismiss" onClick={() => setError(null)}>×</button></div>}
         <div className="run-head"><div><h2>Admin</h2>
           <p className="muted small">Who can use the lab, and what has happened in it. Only you see this page.</p></div></div>
         <div className="view-tabs" role="tablist">

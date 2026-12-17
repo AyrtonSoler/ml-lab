@@ -60,7 +60,8 @@ export function BoundaryView({ dataset, boundary }: { dataset: Dataset | null; b
 
   return (
     <figure className="panel-figure">
-      <canvas ref={canvas} width={SIZE} height={SIZE} className="square" />
+      <canvas ref={canvas} width={SIZE} height={SIZE} className="square" role="img"
+        aria-label={`The data points over the regions the model assigns to each class${boundary ? `, step ${boundary.step}` : ''}`} />
       <figcaption>Decision boundary {boundary ? `· step ${boundary.step}` : ''}</figcaption>
     </figure>
   )

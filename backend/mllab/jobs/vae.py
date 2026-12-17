@@ -46,19 +46,9 @@ def uses_gpu(_cfg: Config) -> bool:
 
 def build(cfg: dict, n_pix: int):
     """Encoder (to 2×latent for a VAE: mean and log-variance) and decoder, as MLPs over flattened pixels."""
-    from torch import nn
+    from ..bundle_runtime.vae_model import build as build_model
 
-    def mlp(sizes, last_act):
-        layers = []
-        for a, b in zip(sizes, sizes[1:], strict=False):
-            layers += [nn.Linear(a, b), nn.ReLU()]
-        layers[-1] = last_act
-        return nn.Sequential(*layers)
-
-    z_out = cfg["latent"] * (2 if cfg["variant"] == "vae" else 1)
-    enc = mlp([n_pix, *cfg["hidden"], z_out], nn.Identity())
-    dec = mlp([cfg["latent"], *reversed(cfg["hidden"]), n_pix], nn.Identity())
-    return nn.ModuleDict({"enc": enc, "dec": dec})
+    return build_model(cfg, n_pix)
 
 
 def vram_mib(cfg: Config, n_pix: int, data_bytes: int) -> int:
@@ -76,9 +66,9 @@ def _b64(a: np.ndarray) -> str:
 
 def to_image(flat, shape) -> np.ndarray:
     """Decoder logits (n_pix) -> uint8 (H, W, C)."""
-    c, h, w = shape
-    a = flat.sigmoid().reshape(c, h, w).permute(1, 2, 0).detach().cpu().numpy()
-    return (a * 255).round().astype(np.uint8)
+    from ..bundle_runtime.vae_model import to_image as img
+
+    return img(flat, shape)
 
 
 def run(cfg: Config, device: str, tel: Telemetry, run_dir: Path, inputs: dict | None = None) -> dict:

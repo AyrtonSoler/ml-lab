@@ -73,7 +73,8 @@ export function NetworkView({ weights, activations }: { weights: Weights | null;
   const dead = activations?.layers.map((l) => Math.round(l.dead_frac * 100))
   return (
     <figure className="panel-figure">
-      <canvas ref={canvas} width={W} height={H} className="wide" />
+      <canvas ref={canvas} width={W} height={H} className="wide" role="img"
+        aria-label="The network drawn neuron by neuron: edge color is the sign of each weight, glow is the mean activation" />
       <figcaption>
         Blue edges are positive weights, orange are negative. Green glow is the mean activation.
         {dead && dead.some((d) => d > 0) ? ` · dead neurons per layer: ${dead.join('% / ')}%` : ''}

@@ -12,7 +12,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ..datasets.prepare import Recipe, _split_indices, _tts
+from ..datasets.prepare import Recipe
 
 
 @dataclass
@@ -28,6 +28,8 @@ class NNData:
     std: list[float] | None = None
     y_mean: float = 0.0  # regression target standardization (train split)
     y_std: float = 1.0
+    target: str | None = None  # tabular: the column being predicted
+    transform: dict = field(default_factory=dict)  # tabular: the fitted preparation as data (datasets/prepare.py)
 
     @property
     def n_out(self) -> int:
@@ -36,24 +38,9 @@ class NNData:
 
 def image_splits(y: np.ndarray, predefined: np.ndarray | None, recipe: Recipe, max_rows: int | None,
                  seed: int) -> dict[str, np.ndarray]:
-    from sklearn.model_selection import train_test_split
+    from ..bundle_runtime.image_data import splits
 
-    idx = np.arange(len(y))
-    if max_rows and len(idx) > max_rows:
-        idx, _ = _tts(train_test_split, idx, y, len(idx) - max_rows, seed)
-        idx = np.sort(idx)
-    if recipe.use_predefined_split and predefined is not None:
-        sp = predefined[idx]
-        train_all, test = idx[sp == 0], idx[sp == 1]
-        if recipe.val > 0:
-            train, val = _tts(train_test_split, train_all, y[train_all] if recipe.stratify else None, recipe.val, seed)
-        else:
-            train, val = train_all, np.array([], dtype=int)
-        out = {"train": train, "val": val, "test": test}
-    else:
-        rel = _split_indices(len(idx), y[idx] if recipe.stratify else None, recipe)
-        out = {k: idx[v] for k, v in rel.items()}
-    return {k: np.sort(v) for k, v in out.items() if len(v)}
+    return splits(y, predefined, recipe.model_dump(), max_rows, seed)
 
 
 def load(inputs: dict, recipe: Recipe, max_rows: int | None, seed: int) -> NNData:
@@ -72,7 +59,8 @@ def load(inputs: dict, recipe: Recipe, max_rows: int | None, seed: int) -> NNDat
         if not recipe.target:
             raise ValueError("choose a target column to train a network")
         p = prepare_tabular(df, recipe)
-        d = NNData("tabular", p.task, p.classes, (p.X["train"].shape[1],), p.X, p.y, p.feature_names)
+        d = NNData("tabular", p.task, p.classes, (p.X["train"].shape[1],), p.X, p.y, p.feature_names,
+                   target=recipe.target, transform=p.transform)
         if p.task == "regression":
             d.y_mean = float(p.y["train"].mean())
             d.y_std = float(p.y["train"].std()) or 1.0

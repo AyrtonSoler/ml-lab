@@ -43,7 +43,7 @@ export function Pixels({ b64, h, w, c = 1, size = 56, colormap = false, title }:
     }
     ctx.putImageData(img, 0, 0)
   }, [b64, h, w, c, colormap])
-  return <canvas ref={ref} width={w} height={h} title={title} className="pix" style={{ width: size, height: size * h / w }} />
+  return <canvas ref={ref} width={w} height={h} title={title} role="img" aria-label={title ?? `A ${h} × ${w} image`} className="pix" style={{ width: size, height: size * h / w }} />
 }
 
 /* ---------------------------------------------------------------------------------------------- architecture */

@@ -14,6 +14,7 @@ import numpy as np
 import pandas as pd
 from pydantic import BaseModel, Field, model_validator
 
+from ..bundle_runtime.fit_tabular import describe, make_pipeline, split_indices, tts
 from .profile import column_kind, task_for
 
 MAX_ONEHOT = 50
@@ -52,37 +53,19 @@ class Prepared:
     # Numeric feature -> (a, b) so that the original value is a * scaled + b. Lets a tree say "age <= 42"
     # instead of "age <= 0.31". Missing for unscaled and encoded columns.
     unscale: dict[str, tuple[float, float]] = field(default_factory=dict)
+    # The fitted steps as plain data (see bundle_runtime/preprocess.py): what an exported model needs to read raw rows.
+    transform: dict = field(default_factory=dict)
+    pipeline: object = None  # the fitted ColumnTransformer itself (in memory only)
 
 
 def _split_indices(n: int, y: np.ndarray | None, r: Recipe) -> dict[str, np.ndarray]:
-    from sklearn.model_selection import train_test_split
-
-    idx = np.arange(n)
-    strat = y if (r.stratify and y is not None) else None
-    out: dict[str, np.ndarray] = {}
-    rest = idx
-    if r.test > 0:
-        rest, out["test"] = _tts(train_test_split, idx, strat, r.test, r.seed)
-    if r.val > 0:
-        s2 = strat[rest] if strat is not None else None
-        rest, out["val"] = _tts(train_test_split, rest, s2, r.val / (1 - r.test), r.seed)
-    out["train"] = rest
-    return out
+    return split_indices(n, y, r.val, r.test, r.seed, r.stratify)
 
 
-def _tts(fn, idx, strat, frac, seed):
-    try:
-        return fn(idx, test_size=frac, random_state=seed, stratify=strat)
-    except ValueError:  # a class too small to stratify: fall back to a plain random split
-        return fn(idx, test_size=frac, random_state=seed)
+_tts = tts  # used by the image loaders
 
 
 def prepare_tabular(df: pd.DataFrame, r: Recipe) -> Prepared:
-    from sklearn.compose import ColumnTransformer
-    from sklearn.impute import SimpleImputer
-    from sklearn.pipeline import Pipeline
-    from sklearn.preprocessing import MinMaxScaler, OneHotEncoder, OrdinalEncoder, RobustScaler, StandardScaler
-
     if r.target and r.target not in df.columns:
         raise ValueError(f"there is no target column '{r.target}'")
     feats = r.features or [c for c in df.columns if c != r.target]
@@ -133,27 +116,15 @@ def prepare_tabular(df: pd.DataFrame, r: Recipe) -> Prepared:
     for c in cat:
         work[c] = work[c].astype("string").astype(object).where(work[c].notna(), None)
 
-    def make_scaler():
-        return {"none": "passthrough", "standard": StandardScaler(), "minmax": MinMaxScaler(),
-                "robust": RobustScaler()}[r.scaling]
-    scaler = make_scaler()
-    impute_num = {"mean": "mean", "median": "median", "most_frequent": "most_frequent", "zero": "constant",
-                  "drop": "median"}[r.missing]
-    num_pipe = Pipeline([("impute", SimpleImputer(strategy=impute_num, fill_value=0.0)), ("scale", scaler)])
     onehot = r.encoding == "onehot" and all(work[c].nunique() <= MAX_ONEHOT for c in cat)
-    encoder = (OneHotEncoder(handle_unknown="ignore", sparse_output=False) if onehot
-               else OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-1))
-    cat_steps = [("impute", SimpleImputer(strategy="most_frequent")), ("encode", encoder)]
-    if not onehot:  # category codes run from 0 to the number of categories, so they get scaled like numbers
-        cat_steps.append(("scale", make_scaler()))
-    cat_pipe = Pipeline(cat_steps)
-    ct = ColumnTransformer([("num", num_pipe, num), ("cat", cat_pipe, cat)], verbose_feature_names_out=False)
+    ct = make_pipeline(num, cat, r.missing, r.scaling, onehot)
 
     splits = _split_indices(len(work), y if task == "classification" else None, r)
     X_all = work[feats]
     ct.fit(X_all.iloc[splits["train"]])  # fitted on train only
     names = [str(n) for n in ct.get_feature_names_out()]
-    prep = Prepared(task=task, feature_names=names, classes=classes)
+    prep = Prepared(task=task, feature_names=names, classes=classes, pipeline=ct)
+    prep.transform = describe(ct, num, cat, onehot)
     for k, ix in splits.items():
         prep.X[k] = np.asarray(ct.transform(X_all.iloc[ix]), dtype=np.float32)
         if y is not None:

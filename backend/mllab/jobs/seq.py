@@ -69,7 +69,8 @@ def run(cfg: Config, device: str, tel: Telemetry, run_dir: Path, inputs: dict | 
     tel.log(f"{cfg.model.arch.upper()}: {tr.params:,} parameters · {what}")
     (run_dir / "model.json").write_text(json.dumps({
         "mode": mode, "model": cfg.model.model_dump(), "block": tr.block, "n_in": d.n_in, "n_out": d.n_out,
-        "vocab": d.vocab, "classes": d.classes, "mean": d.mean, "std": d.std}), encoding="utf-8")
+        "vocab": d.vocab, "classes": d.classes, "mean": d.mean, "std": d.std, "column": getattr(d, "column", None),
+        "img_shape": list(getattr(d, "img_shape", ())) or None}), encoding="utf-8")
 
     summary = tr.fit()
 

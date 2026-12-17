@@ -17,6 +17,7 @@ import {
 import { RunActions } from '../components/RunActions'
 import { SchemaForm, schemaDefaults } from '../components/SchemaForm'
 import { SearchView, type TrialRec, type TrialsMsg } from '../components/SearchView'
+import { asButton } from '../a11y'
 
 const CHANNELS = ['points', 'boundary', 'layers', 'graph', 'inspect', 'filters', 'probe', 'samples', 'trials']
 const OPTIMIZERS = ['sgd', 'momentum', 'adam', 'adamw', 'rmsprop']
@@ -398,7 +399,7 @@ export function Nets({ user }: { user: User }) {
                     <input type="checkbox" title="Add to comparison" aria-label={`Compare run ${r.id.slice(0, 6)}`} disabled={r.kind !== 'nn'} checked={compare.has(r.id)} onClick={(e) => e.stopPropagation()}
                       onChange={(e) => setCompare((s) => { const n = new Set(s); if (e.target.checked) n.add(r.id); else n.delete(r.id); return n })} />
                     <span className={`dot ${r.status}`} aria-hidden />
-                    <span className="grow">{r.kind === 'nn_search' ? `Search · ${String(r.config.n_trials)} trials` : `${dsName(r)} · ${(r.config.graph as NetGraph | undefined)?.layers.length ?? '?'} layers`}</span>
+                    <span className="grow" {...asButton} aria-current={(r.id === selected) || undefined}>{r.kind === 'nn_search' ? `Search · ${String(r.config.n_trials)} trials` : `${dsName(r)} · ${(r.config.graph as NetGraph | undefined)?.layers.length ?? '?'} layers`}</span>
                     {user.role === 'admin' && r.owner && r.owner !== user.username && <span className="tag">{r.owner}</span>}
                     <span className="muted small right">{headline(r)}</span>
                   </li>
@@ -473,7 +474,7 @@ export function Nets({ user }: { user: User }) {
                   </>
                 )}
               </div>
-              {notice && <div className="notice-line">{notice}</div>}
+              {notice && <div className="notice-line" role="status">{notice}</div>}
               {run.status === 'failed' && <div className="card error">{String(run.summary?.error ?? error ?? 'failed')}</div>}
 
               {run.kind === 'nn_search' && (live.trials || report?.trials) && (

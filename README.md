@@ -27,6 +27,13 @@ Browser ──HTTP/WebSocket──▶ API (FastAPI) ──▶ one process per tr
 Runs can be compared, continued from their weights, tuned with an Optuna search, exported to ONNX or torch.export
 (.pt2), and printed as a one-page report.
 
+**Export as code.** Any finished model (classic, network, sequence, autoencoder or agent) can be taken out of the
+lab as a folder of plain Python: the model's code and weights, the data preparation it learned, a `predict.py` to
+use it from your own project or the terminal, a `train.py` that trains it again with the same settings, a README and
+the requirements. Export → Python code shows every file before you download the ZIP. Predicting with a classic model
+needs only numpy (no pickle, no scikit-learn); networks need PyTorch. On the CPU, with the same data, `train.py`
+gives the same weights as the lab: the bundle's code is the code the lab itself runs (`backend/mllab/bundle_runtime`).
+
 ## Status
 
 | Phase | Contents | Status |
@@ -39,7 +46,8 @@ Runs can be compared, continued from their weights, tuned with an Optuna search,
 | F5 | Playground: game-playing agents (DQN, PPO, neuroevolution), drawing and webcam with saliency and Grad-CAM, VAE latent space, boundaries | done |
 | F6 | ONNX and .pt2 export, printable run reports, run deletion, templates per model type | done |
 | F7 | Sharing: single-use invitations, admin panel, guest quotas, Tailscale Serve guide, security review | done |
-| F8 | Interface and copy: navigation, Learn section, layout, light and dark themes, accessibility | in progress |
+| F8 | Interface and copy: navigation, Learn section, layout, light and dark themes, accessibility | done |
+| F9 | Export as code: model, weights, preparation, predict.py and train.py for every kind of run, with a code viewer | done |
 
 ## Running it locally (Mac or Linux)
 

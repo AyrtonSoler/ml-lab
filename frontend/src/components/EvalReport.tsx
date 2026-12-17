@@ -317,7 +317,7 @@ function Component({ c, i }: { c: { shape: number[]; pixels: number[] }; i: numb
   }, [c])
   return (
     <figure>
-      <canvas ref={canvas} width={c.shape[1]} height={c.shape[0]} className="pix" />
+      <canvas ref={canvas} width={c.shape[1]} height={c.shape[0]} className="pix" role="img" aria-label={`Principal component ${i + 1} drawn as an image`} />
       <figcaption className="muted small">PC{i + 1}</figcaption>
     </figure>
   )
