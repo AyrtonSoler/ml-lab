@@ -48,7 +48,8 @@ export function TreeView({ tree, classes }: { tree: TreeMsg | null; classes: str
         Depth {tree.depth}, {tree.leaves} leaves.
         {(tree.truncated || tree.depth > MAX_DEPTH_DRAWN) && ` Only the first ${MAX_DEPTH_DRAWN} levels are drawn.`}
       </p>
-      <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} className="tree">
+      <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} className="tree" role="img"
+        aria-label={`Decision tree, depth ${tree.depth}, ${tree.leaves} leaves`}>
         {drawn.map((n) => [n.left, n.right].map((c, side) => {
           const child = c === null ? undefined : byId.get(c)
           if (!child || !pos.has(child.id)) return null

@@ -63,6 +63,13 @@ export default function App() {
   const [seen, setSeen] = useState<Set<string>>(new Set())
   useEffect(() => { setSeen((s) => (s.has(here) ? s : new Set(s).add(here))) }, [here])
 
+  // The tab title names the page, so history, tabs and screen readers can tell pages apart.
+  useEffect(() => {
+    const section = SECTIONS.find((s) => s.key === route.section)?.name
+    const page = SUBPAGES[route.section]?.find((p) => p.key === route.page)?.name
+    document.title = [page, section, 'ML Lab'].filter(Boolean).join(' · ')
+  }, [route.section, route.page])
+
   if (user === undefined) return <div className="empty muted">Loading…</div>
   if (!user) return <Login onLogin={setUser} />
 
@@ -73,6 +80,10 @@ export default function App() {
 
   return (
     <div className="app">
+      {/* Routes live in the URL fragment, so the skip link moves focus itself instead of following #main */}
+      <a className="skip-link" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById('main')?.focus() }}>
+        Skip to content
+      </a>
       <header className="topbar">
         <a className="brand" href="#/home"><img src="/favicon.svg" alt="" width={20} /> ML Lab</a>
         <nav className="sections" aria-label="Sections">
@@ -98,6 +109,7 @@ export default function App() {
         </div>
       )}
 
+      <div id="main" role="main" tabIndex={-1} className="main-region">
       {keep('home/', <Home user={user} />)}
       {route.section === 'learn' && <Learn topic={route.page} />}
       {keep('play/2d', <Lab user={user} devices={devices} dataset={trainDataset} onDatasetChange={setTrainDataset} />)}
@@ -110,6 +122,7 @@ export default function App() {
       {keep('experiment/seq', <Seq user={user} />)}
       {keep('data/', <Datasets user={user} onTrain={(id) => { setTrainDataset(id); go('play/2d') }} />)}
       {route.section === 'admin' && user.role === 'admin' && <Admin />}
+      </div>
     </div>
   )
 }

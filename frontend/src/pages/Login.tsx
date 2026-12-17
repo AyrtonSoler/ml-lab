@@ -34,7 +34,7 @@ export function Login({ onLogin }: { onLogin: (u: User) => void }) {
   }
 
   return (
-    <div className="login">
+    <div className="login" role="main">
       <form onSubmit={submit} className="card">
         <h1><img src="/favicon.svg" alt="" width={28} /> ML Lab</h1>
         {code && <p className="muted small">You have an invitation. Choose a username and a password of at least 10 characters.</p>}
@@ -52,7 +52,7 @@ export function Login({ onLogin }: { onLogin: (u: User) => void }) {
             <input type="password" value={password2} onChange={(e) => setPassword2(e.target.value)} autoComplete="new-password" required />
           </label>
         )}
-        {error && <p className="error">{error}</p>}
+        {error && <p className="error" role="alert">{error}</p>}
         <button disabled={busy}>{busy ? (code ? 'Creating account…' : 'Signing in…') : (code ? 'Create account' : 'Sign in')}</button>
         {code
           ? <button type="button" className="ghost small" onClick={() => { setCode(null); history.replaceState(null, '', window.location.pathname) }}>I already have an account</button>

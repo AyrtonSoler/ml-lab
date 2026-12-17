@@ -39,7 +39,7 @@ Runs can be compared, continued from their weights, tuned with an Optuna search,
 | F5 | Playground: game-playing agents (DQN, PPO, neuroevolution), drawing and webcam with saliency and Grad-CAM, VAE latent space, boundaries | done |
 | F6 | ONNX and .pt2 export, printable run reports, run deletion, templates per model type | done |
 | F7 | Sharing: single-use invitations, admin panel, guest quotas, Tailscale Serve guide, security review | done |
-| F8 | Interface and copy: navigation, Learn section, layout, light and dark themes, accessibility | in progress |
+| F8 | Interface and copy: navigation, Learn section, layout, light and dark themes, accessibility | done |
 
 ## Running it locally (Mac or Linux)
 

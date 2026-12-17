@@ -18,7 +18,7 @@ function ImageTile({ pixels, shape, label }: { pixels: string; shape: number[]; 
   }, [pixels, shape])
   return (
     <figure className="imgtile" title={label}>
-      <canvas ref={ref} width={shape[1]} height={shape[0]} />
+      <canvas ref={ref} width={shape[1]} height={shape[0]} role="img" aria-label={`An example image of ${label}`} />
       <figcaption>{label}</figcaption>
     </figure>
   )

@@ -4,6 +4,7 @@ import { useOpenRun } from '../nav'
 import { BoundaryView, type Boundary, type Dataset } from '../components/BoundaryView'
 import { LiveChart, type Series } from '../components/LiveChart'
 import { NetworkView, WeightHistograms, type Activations, type Weights } from '../components/NetworkView'
+import { asButton } from '../a11y'
 
 const CHANNELS = ['dataset', 'boundary', 'weights', 'activations']
 const ACTIVE = new Set(['queued', 'running', 'paused'])
@@ -230,7 +231,7 @@ export function Lab({ user, devices, dataset, onDatasetChange }: {
                 {runs.map((r) => {
                   const s = r.summary as Record<string, number> | null
                   return (
-                    <li key={r.id} className={r.id === selected ? 'active' : ''} onClick={() => select(r.id)}>
+                    <li key={r.id} className={r.id === selected ? 'active' : ''} onClick={() => select(r.id)} {...asButton} aria-current={(r.id === selected) || undefined}>
                       <span className={`dot ${r.status}`} aria-hidden />
                       <span className="grow">{dsName(r.config.dataset)} · {((r.config.hidden as number[] | undefined) ?? []).join(', ')} neurons</span>
                       {user.role === 'admin' && r.owner && r.owner !== user.username && <span className="tag">{r.owner}</span>}
@@ -249,7 +250,7 @@ export function Lab({ user, devices, dataset, onDatasetChange }: {
         </aside>
 
         <section className="bench-main">
-          {notice && <div className="notice-line" onClick={() => setNotice(null)}>{notice}</div>}
+          {notice && <div className="notice-line dismissable" role="status">{notice}<button className="small ghost" aria-label="Dismiss" onClick={() => setNotice(null)}>×</button></div>}
           {!run && (
             <div className="empty-state">
               <h2>Watch a network learn to separate points</h2>

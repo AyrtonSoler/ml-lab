@@ -88,7 +88,7 @@ export function HiddenView({ msg }: { msg: HiddenMsg | null }) {
         <div>
           <div className="hv-plot">
             <div className="hv-ylabel" style={{ width: GUTTER, height: units * rowH }}><span>{units} neurons</span></div>
-            <canvas ref={ref} width={msg.t} height={units} style={{ width: plotW, height: units * rowH, imageRendering: 'pixelated' }}
+            <canvas ref={ref} width={msg.t} height={units} role="img" aria-label={`Hidden state of ${units} neurons over ${msg.t} steps`} style={{ width: plotW, height: units * rowH, imageRendering: 'pixelated' }}
               onMouseMove={(e) => {
                 const r = e.currentTarget.getBoundingClientRect()
                 const t = Math.floor(((e.clientX - r.left) / r.width) * msg.t), u = Math.floor(((e.clientY - r.top) / r.height) * units)
@@ -154,7 +154,7 @@ function GatesChart({ gates: raw, tokens, cell, width, arch, offset }: {
       <h4>How open each {arch.toUpperCase()} gate is</h4>
       <p className="card-sub">Gates are the valves that decide what the memory keeps. 0 means closed and 1 fully open, averaged over
         the neurons of the first layer.</p>
-      <svg width={GUTTER + width} height={H} className="gates" style={{ marginLeft: offset }}>
+      <svg width={GUTTER + width} height={H} className="gates" role="img" aria-label={`How open each ${arch.toUpperCase()} gate is at each step, from 0 to 1`} style={{ marginLeft: offset }}>
         {[0, 0.5, 1].map((v) => (
           <g key={v}>
             <line x1={GUTTER} x2={GUTTER + width} y1={y(v)} y2={y(v)} stroke={col('grid')} />
@@ -246,6 +246,14 @@ function AttMap({ b64, t, size, onRow, row }: { b64: string; t: number; size: nu
   }, [b64, t, row])
   return (
     <canvas ref={ref} width={t} height={t} style={{ width: size, height: size, imageRendering: 'pixelated', cursor: onRow ? 'crosshair' : 'pointer' }}
+      role="img" aria-label={onRow ? `Attention map, ${t} by ${t}. ${row == null ? 'Use the up and down arrows to pick a position' : `Position ${row + 1} selected`}` : 'Attention map'}
+      tabIndex={onRow ? 0 : undefined}
+      onKeyDown={onRow ? (e) => {
+        if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+        e.preventDefault()
+        const cur = row ?? -1
+        onRow(e.key === 'ArrowDown' ? Math.min(t - 1, cur + 1) : Math.max(0, cur - 1))
+      } : undefined}
       onMouseMove={onRow ? (e) => {
         const r = e.currentTarget.getBoundingClientRect()
         onRow(Math.min(t - 1, Math.max(0, Math.floor(((e.clientY - r.top) / r.height) * t))))
@@ -276,7 +284,7 @@ function AttSeries({ values, map, t, row, onRow }: { values: number[]; map: Uint
   const y = (v: number) => H - P - ((v - lo) / (hi - lo || 1)) * (H - 2 * P)
   const rowMax = row === null ? 1 : Math.max(1, ...Array.from(map.subarray(row * t, row * t + t)))
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="forecast" onMouseMove={(e) => {
+    <svg viewBox={`0 0 ${W} ${H}`} className="forecast" role="img" aria-label="The input series, with the points the selected position attends to lit up" onMouseMove={(e) => {
       const r = e.currentTarget.getBoundingClientRect()
       onRow(Math.min(t - 1, Math.max(0, Math.round((((e.clientX - r.left) / r.width) * W - P) / (W - 2 * P) * (t - 1)))))
     }}>
@@ -317,7 +325,7 @@ export function ForecastView({ msg }: { msg: ForecastMsg | null }) {
   const at = hover !== null ? hover - hist : null
   return (
     <div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="forecast" onMouseLeave={() => setHover(null)}
+      <svg viewBox={`0 0 ${W} ${H}`} className="forecast" role="img" aria-label="The real series and the model's forecast" onMouseLeave={() => setHover(null)}
         onMouseMove={(e) => {
           const r = e.currentTarget.getBoundingClientRect()
           const i = Math.round((((e.clientX - r.left) / r.width) * W - P) / (W - P - 8) * (n - 1))
@@ -369,7 +377,7 @@ export function EmbeddingView({ msg }: { msg: EmbeddingMsg | null }) {
   const color = (ch: string) => (/[0-9]/.test(ch) ? col('c1') : /[a-záéíóúñü]/.test(ch) ? col('c3') : /[A-ZÁÉÍÓÚÑÜ]/.test(ch) ? col('c4') : /\s/.test(ch) ? col('axis') : col('c5'))
   return (
     <div className="center-col">
-      <svg viewBox={`0 0 ${W} ${H}`} className="embedding">
+      <svg viewBox={`0 0 ${W} ${H}`} className="embedding" role="img" aria-label="Each character placed by its learned embedding, projected to two dimensions">
         {msg.points.map((p) => (
           <text key={p.ch} x={sx(p.x)} y={sy(p.y)} fill={color(p.ch)} textAnchor="middle" dominantBaseline="middle">{showCh(p.ch)}</text>
         ))}

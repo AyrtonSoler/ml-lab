@@ -16,6 +16,7 @@ import {
 } from '../components/SeqViews'
 import { describeError } from './Nets'
 import { col } from '../theme'
+import { asButton } from '../a11y'
 
 const CHANNELS = ['hidden', 'attention', 'forecast', 'generate', 'embedding']
 const ACTIVE = new Set(['queued', 'running', 'paused', 'waiting-gpu'])
@@ -349,7 +350,7 @@ export function Seq({ user }: { user: User }) {
                       onClick={(e) => e.stopPropagation()}
                       onChange={(e) => setCompare((s) => { const n = new Set(s); if (e.target.checked) n.add(r.id); else n.delete(r.id); return n })} />
                     <span className={`dot ${r.status}`} aria-hidden />
-                    <span className="grow">{dsName(r.config.dataset)} · {describeRun(r)}</span>
+                    <span className="grow" {...asButton} aria-current={(r.id === selected) || undefined}>{dsName(r.config.dataset)} · {describeRun(r)}</span>
                     {user.role === 'admin' && r.owner && r.owner !== user.username && <span className="tag">{r.owner}</span>}
                     <span className="muted small right">{headline(r)}</span>
                   </li>
@@ -425,7 +426,7 @@ export function Seq({ user }: { user: User }) {
                   </>
                 )}
               </div>
-              {notice && <div className="notice-line">{notice}</div>}
+              {notice && <div className="notice-line" role="status">{notice}</div>}
               {run.status === 'failed' && <div className="card error">{String(run.summary?.error ?? error ?? 'failed')}</div>}
 
               <div className="view-tabs" role="tablist">

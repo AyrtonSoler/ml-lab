@@ -7,6 +7,7 @@ import { ImageGrid } from '../components/ImageGrid'
 import { PreparePanel } from '../components/PreparePanel'
 import { TextView } from '../components/TextView'
 import { CorrHeatmap, Scatter } from '../components/Scatter'
+import { asButton } from '../a11y'
 
 type View = 'summary' | 'table' | 'relations' | 'images' | 'prepare' | 'text'
 
@@ -128,7 +129,7 @@ export function Datasets({ user, onTrain }: { user: User; onTrain: (datasetId: s
             {own.length === 0 && <p className="muted small">Nothing uploaded or drawn yet.</p>}
             <ul>
               {own.map((d) => (
-                <li key={d.id} className={selected === d.id ? 'active' : ''} onClick={() => open(d.id)}>
+                <li key={d.id} className={selected === d.id ? 'active' : ''} onClick={() => open(d.id)} {...asButton} aria-current={(selected === d.id) || undefined}>
                   <span className="grow">{d.name}</span>
                   {user.role === 'admin' && d.owner && d.owner !== user.username && <span className="tag">{d.owner}</span>}
                   <span className="muted small">{d.rows.toLocaleString()} {d.kind === 'image' ? 'images' : d.kind === 'text' ? 'lines' : 'rows'}</span>
@@ -141,7 +142,7 @@ export function Datasets({ user, onTrain }: { user: User; onTrain: (datasetId: s
               <h3>{title}</h3>
               <ul>
                 {bs.map((b) => (
-                  <li key={b.key} className={selected === b.id ? 'active' : ''} onClick={() => loadBuiltin(b)} title={b.description}>
+                  <li key={b.key} className={selected === b.id ? 'active' : ''} onClick={() => loadBuiltin(b)} {...asButton} aria-current={(selected === b.id) || undefined} title={b.description}>
                     <span className="grow">{b.name}</span>
                     {b.status === 'available' && (
                       <span className="muted small">{b.download_mb ? (user.role === 'admin' ? `${b.download_mb} MB to download` : 'admin only') : 'click to add'}</span>
@@ -157,7 +158,7 @@ export function Datasets({ user, onTrain }: { user: User; onTrain: (datasetId: s
       </aside>
 
       <section className="bench-main">
-        {error && <div className="notice-line">{error}</div>}
+        {error && <div className="notice-line" role="alert">{error}</div>}
         {creating && (
           <>
             <div className="run-head"><div><h2>New 2D points</h2>

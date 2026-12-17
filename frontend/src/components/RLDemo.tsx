@@ -7,6 +7,7 @@ import { ChartPair, type Series } from './LiveChart'
 import { RunActions } from './RunActions'
 import { SchemaForm, schemaDefaults } from './SchemaForm'
 import { col, colA, useTheme } from '../theme'
+import { asButton } from '../a11y'
 
 /* ---------------------------------------------------------------------------------------------- types */
 interface Frame { s: any; a: number; out: number[]; acts: number[][]; obs: number[]; v?: number; r: number }
@@ -159,7 +160,7 @@ export function RLDemo({ user }: { user: User }) {
             {R.runs.length === 0 && <p className="muted small">No agents yet.</p>}
             <ul>
               {R.runs.map((r) => (
-                <li key={r.id} className={r.id === R.selected ? 'active' : ''} onClick={() => open(r.id)}>
+                <li key={r.id} className={r.id === R.selected ? 'active' : ''} onClick={() => open(r.id)} {...asButton} aria-current={(r.id === R.selected) || undefined}>
                   <span className={`dot ${r.status}`} aria-hidden />
                   <span className="grow">{envName(r.config.env)} · {ALGOS[String(r.config.algo)]?.name}</span>
                   {user.role === 'admin' && r.owner && r.owner !== user.username && <span className="tag">{r.owner}</span>}
@@ -178,7 +179,7 @@ export function RLDemo({ user }: { user: User }) {
       </aside>
 
       <section className="bench-main">
-        {R.blocked && <div className="notice-line">{R.avail?.message ?? 'The lab is not available right now'}</div>}
+        {R.blocked && <div className="notice-line" role="status">{R.avail?.message ?? 'The lab is not available right now'}</div>}
         {!run && (
           <div className="empty-state">
             <h2>Teach an agent to play</h2>
@@ -413,7 +414,7 @@ function GameCanvas({ env, meta, s }: { env: string; meta: any; s: any }) {
       ctx.fillStyle = col('text'); ctx.font = '15px ui-monospace, monospace'; ctx.fillText(`points: ${s.score}`, 10, 20)
     }
   }, [T, env, meta, s])
-  return <canvas ref={ref} width={W} height={H} className="game" />
+  return <canvas ref={ref} width={W} height={H} className="game" role="img" aria-label={`The game board, ${s.score} points so far`} />
 }
 
 function PopulationView({ pop }: { pop: Population }) {

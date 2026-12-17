@@ -11,6 +11,7 @@ import { RunActions } from '../components/RunActions'
 import { SchemaForm, hasLevel, schemaDefaults } from '../components/SchemaForm'
 import { ModelView, type ModelMsg } from '../components/ModelView'
 import { TreeView, type TreeMsg } from '../components/TreeView'
+import { asButton } from '../a11y'
 
 const CHANNELS = ['points', 'boundary', 'clusters', 'tree', 'overlay', 'embedding', 'model']
 const ACTIVE = new Set(['queued', 'running', 'paused'])
@@ -270,7 +271,7 @@ export function Classic({ user }: { user: User }) {
               {runs.length === 0 && <p className="muted small">No runs yet.</p>}
               <ul>
                 {runs.map((r) => (
-                  <li key={r.id} className={r.id === selected ? 'active' : ''} onClick={() => select(r.id)}>
+                  <li key={r.id} className={r.id === selected ? 'active' : ''} onClick={() => select(r.id)} {...asButton} aria-current={(r.id === selected) || undefined}>
                     <span className={`dot ${r.status}`} aria-hidden />
                     <span className="grow">{dsName(r.config.dataset)} · {algos.find((a) => a.key === r.config.algo)?.name ?? String(r.config.algo)}</span>
                     {user.role === 'admin' && r.owner && r.owner !== user.username && <span className="tag">{r.owner}</span>}
