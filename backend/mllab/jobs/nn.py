@@ -97,7 +97,8 @@ def run(cfg: Config, device: str, tel: Telemetry, run_dir: Path, inputs: dict | 
     (run_dir / "model.json").write_text(json.dumps({
         "graph": cfg.graph.model_dump(), "input_shape": list(data.input_shape), "n_out": data.n_out,
         "task": data.task, "classes": data.classes, "kind": data.kind, "mean": data.mean, "std": data.std,
-        "y_mean": data.y_mean, "y_std": data.y_std, "feature_names": data.feature_names[:500]}), encoding="utf-8")
+        "y_mean": data.y_mean, "y_std": data.y_std, "feature_names": data.feature_names[:500],
+        "target": data.target}), encoding="utf-8")
     if data.transform:  # what an exported model needs to read raw rows (bundle_runtime/preprocess.py)
         (run_dir / "preprocess.json").write_text(json.dumps(data.transform), encoding="utf-8")
 
