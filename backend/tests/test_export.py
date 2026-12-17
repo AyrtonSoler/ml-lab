@@ -102,7 +102,7 @@ def test_html_report_is_static_and_escaped(tmp_path):
 
 
 def test_export_report_and_delete_api(app_client):
-    from .conftest import GUEST_PW, login
+    from .conftest import ADMIN_PW, GUEST_PW, login
     from .test_security import _wait_done
 
     login(app_client, "guest", GUEST_PW)
@@ -116,8 +116,20 @@ def test_export_report_and_delete_api(app_client):
     page = app_client.get(f"/api/runs/{run_id}/report.html")
     assert page.status_code == 200 and "script-src" not in page.headers["content-security-policy"]
     assert "default-src 'none'" in page.headers["content-security-policy"]
+    code = app_client.get(f"/api/runs/{run_id}/code")
+    assert code.status_code == 200
+    files = {f["path"]: f for f in code.json()["files"]}
+    assert code.json()["files"][0]["path"] == "README.md" and files["play.py"]["text"].startswith('"""')
+    assert files["policy.pt"]["text"] is None and files["policy.pt"]["size"] > 100
+    z = app_client.get(f"/api/runs/{run_id}/code.zip")
+    assert z.status_code == 200 and z.headers["content-type"] == "application/zip" and z.content[:2] == b"PK"
+    login(app_client, "owner", ADMIN_PW)
+    assert any(e["action"] == "run.export" and e["detail"].get("format") == "code"
+               for e in app_client.get("/api/admin/audit").json())
     login(app_client, "guest2", GUEST_PW)
     assert app_client.get(f"/api/runs/{run_id}/export").status_code == 404
+    assert app_client.get(f"/api/runs/{run_id}/code").status_code == 404
+    assert app_client.get(f"/api/runs/{run_id}/code.zip").status_code == 404
     assert app_client.delete(f"/api/runs/{run_id}").status_code == 404
     login(app_client, "guest", GUEST_PW)
     assert app_client.delete(f"/api/runs/{run_id}").status_code == 200

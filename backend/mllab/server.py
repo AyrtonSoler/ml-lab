@@ -777,6 +777,41 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                             media_type="application/octet-stream",
                             headers={"x-model-info": base64.b64encode(json.dumps(desc).encode()).decode()})
 
+    _bundle_lock = threading.Lock()
+
+    def _bundle_run(run_id: str, u: User) -> dict:
+        run = _owned_run(run_id, u)
+        if run["status"] not in ("done", "stopped"):
+            raise HTTPException(409, "the run has not finished yet")
+        return run
+
+    @app.get("/api/runs/{run_id}/code")
+    def run_code(run_id: str, u: UserDep) -> dict:
+        """The run as a folder of Python code (model, weights, predict.py, train.py, README): every file, with the
+        content of the text ones, for the code viewer."""
+        from . import bundle
+
+        run = _bundle_run(run_id, u)
+        try:
+            with _bundle_lock:
+                files = bundle.listing(run, settings.runs_dir / run_id)
+        except bundle.BundleError as e:
+            raise HTTPException(422, str(e)) from None
+        return {"folder": f"mllab-{run['kind']}-{run_id[:8]}", "files": files}
+
+    @app.get("/api/runs/{run_id}/code.zip")
+    def run_code_zip(run_id: str, u: UserDep):
+        from . import bundle
+
+        run = _bundle_run(run_id, u)
+        try:
+            with _bundle_lock:
+                path = bundle.build(run, settings.runs_dir / run_id)
+        except bundle.BundleError as e:
+            raise HTTPException(422, str(e)) from None
+        st.db.audit(u.id, "run.export", {"run": run_id, "format": "code"})
+        return FileResponse(path, filename=f"mllab-{run['kind']}-{run_id[:8]}.zip", media_type="application/zip")
+
     @app.get("/api/export/formats")
     def export_formats(_u: UserDep) -> dict:
         from . import export as E
