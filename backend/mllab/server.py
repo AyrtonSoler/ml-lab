@@ -783,6 +783,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         run = _owned_run(run_id, u)
         if run["status"] not in ("done", "stopped"):
             raise HTTPException(409, "the run has not finished yet")
+        # The ZIP is written next to the run (and counts toward its owner's disk), so the free-disk floor that
+        # applies to guests' uploads and jobs applies here too.
+        if not u.is_admin and _disk_free_gb(settings.data_dir) < settings.min_free_disk_gb:
+            raise HTTPException(507, "the lab is low on disk space. Ask the owner")
         return run
 
     @app.get("/api/runs/{run_id}/code")

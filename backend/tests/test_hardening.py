@@ -92,6 +92,7 @@ def test_guest_disk_limits(app_client: TestClient, settings):
     settings.min_free_disk_gb = 10**9  # the disk is "almost full"
     assert app_client.post("/api/jobs", json=SMALL_JOB).status_code == 507
     assert upload(app_client, b"a,b\n1,2\n", "x.csv").status_code == 507
+    assert app_client.get(f"/api/runs/{run_id}/code.zip").status_code == 507  # the ZIP would be written to disk
 
 
 def test_quiet_websocket_closes_when_the_account_is_disabled(app_client: TestClient, monkeypatch):

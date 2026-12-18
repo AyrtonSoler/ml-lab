@@ -45,11 +45,13 @@ Before sharing, go to **Admin console → Access controls** and add the grant fr
 [`tailscale-policy.example.hujson`](tailscale-policy.example.hujson) to your policy:
 
 ```json
-{"src": ["autogroup:shared"], "dst": ["*"], "ip": ["tcp:443"]}
+{"src": ["autogroup:shared"], "dst": ["mllab-pc"], "ip": ["tcp:443"]}
 ```
 
-`autogroup:shared` is the devices of people who accepted a share. With this grant they only reach port 443 of the
-machine you name. Keep the `tests` section (with a real guest) so the console checks that SSH, Ollama, file sharing
+where `mllab-pc` is the lab's machine, declared in `hosts` with its Tailscale IP (see the example file). Name the
+machine rather than `"*"`: with `"*"`, any machine you share later, for whatever reason, would also open 443 to these
+guests. `autogroup:shared` is the devices of people who accepted a share. With this grant they only reach port 443 of
+the machine you name. Keep the `tests` section (with a real guest) so the console checks that SSH, Ollama, file sharing
 and the lab's own port stay denied.
 
 **Do this before step 3.** The default policy lets everyone reach every port, and the Windows firewall does not help
