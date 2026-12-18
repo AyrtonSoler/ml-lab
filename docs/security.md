@@ -119,3 +119,32 @@ The code and the host were checked again before opening the lab to guests.
 - Folders created at the root of `C:` inherit "Authenticated Users: Modify". The lab folder no longer does, and a
   supervisor folder whose scripts run as the owner must not either.
 - SSH accepts keys only. Remote Desktop and WinRM are off, SMBv1 is off, Defender and tamper protection are on.
+
+## Review before making the repository public (December 2026)
+
+The whole history (78 commits, every branch) and the code after F9 (export as code) were checked.
+
+**History.** `gitleaks` with the default rules and without the repository's allowlist finds nothing. No binary file was
+ever committed (no weights, datasets, databases, logs or screenshots). No user paths, real host names, tailnet names
+or IPs: the only examples are placeholders (`my-gpu-pc`, `<machine>.<tailnet>.ts.net`, `100.x.y.z`) and test
+addresses. `local-llm-node` appears only by name, as the optional host supervisor.
+
+**Fixed in the code**
+- *Code injection through an exported network.* The title of a generated `model.py` is a docstring that included the
+  target column's name, which whoever uploads the CSV chooses. A guest could name a column so that it closed the
+  docstring and added code, and an admin who exported that guest's run and ran `predict.py` would run it. Text from
+  users is now reduced to one line of plain characters before it enters generated code (`codegen.safe_text`); every
+  other value in generated code comes from validated schemas (numbers and fixed choices), and the rest of a bundle
+  carries user text only as JSON or Markdown.
+- *Guest exports and the free-disk floor.* Exporting as code writes a ZIP next to the run; guests now get the same
+  507 as for uploads and jobs when the disk is below the floor. The ZIP counts toward their saved-runs cap.
+
+**Fixed in the docs**
+- [sharing.md](sharing.md) showed the guest grant with `"dst": ["*"]` while the example policy names the machine. With
+  `"*"`, any machine shared later would also open 443 to guests; the doc now names the machine.
+
+**What publishing the code changes.** The design was already meant to hold with the code known: no secrets in the
+repository, every limit and check enforced by the server, and the network barrier (the tailnet policy and
+`tailnet-guard.ps1`) lives in the Tailscale console and on the PC, not here. Someone who reads the code still needs to
+be on your tailnet with a share, an account from a single-use invitation, and to get past the controls above.
+

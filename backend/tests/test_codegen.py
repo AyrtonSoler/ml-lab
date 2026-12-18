@@ -62,3 +62,19 @@ def test_generated_network_matches_the_lab(key, tmp_path):
         torch.testing.assert_close(net(x), lab(x))
     assert mod.INPUT_SHAPE == shape and mod.N_OUT == n_out
     assert all(len(line) <= 140 for line in src.splitlines())
+
+
+def test_user_text_cannot_inject_code(tmp_path):
+    """The title carries the target column's name, which a guest chooses when uploading a CSV. However it is
+    written, importing the generated model.py must not run it (an admin may export a guest's run and use it)."""
+    marker = tmp_path / "pwned"
+    evil = f'y"""\nopen({str(marker)!r}, "w").write("x")\n"""\\\n# \u2028\x00'
+    src = model_source(Graph.model_validate(MLP), (4,), 3, f"Tabular network for classification of {evil}")
+    f = tmp_path / "model.py"
+    f.write_text(src)
+    spec = importlib.util.spec_from_file_location("evil_model", f)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    assert not marker.exists() and mod.N_OUT == 3
+    first_line = src.splitlines()[0]
+    assert first_line.startswith('"""Tabular network for classification of y____open(') and '"' not in first_line[3:]

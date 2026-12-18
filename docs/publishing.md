@@ -4,12 +4,19 @@ A checklist for the day you decide to publish it. None of this happens automatic
 
 ## Before
 
-- [ ] `gitleaks detect --log-opts="--all"` finds nothing in the whole history (last check: clean).
+- [ ] `gitleaks git --log-opts="--all"` finds nothing in the whole history (last check, December 2026: clean,
+      also without the allowlist; see the last review in [security.md](security.md)).
 - [ ] Search the tree and the history for personal data (hostnames, tailnet IPs, user paths, network names). Last
       check: clean. The only host example is generic (`my-gpu-pc`).
-- [ ] **Commit email:** the history uses your personal email as author. If you would rather not publish it, set
-      GitHub's `noreply` address (`git config user.email <id>+<user>@users.noreply.github.com`) for new commits and
-      decide whether to rewrite the old ones (`git filter-repo --mailmap`) before the first public push.
+- [ ] **Commit emails:** the history shows two personal addresses: the one in your local git config (author of every
+      commit you made) and your GitHub account's primary address (author of merges made on github.com). Both become
+      public with the repository. To keep them private:
+      1. GitHub → Settings → Emails: *Keep my email addresses private* and *Block command line pushes that expose my
+         email*. Merges on github.com then use the `noreply` address.
+      2. `git config user.email <id>+<user>@users.noreply.github.com` in this repository, for new commits.
+      3. For the existing ones, rewrite them (`git filter-repo --mailmap`) **and publish the result as a new
+         repository** (or delete and recreate this one): GitHub keeps pull request refs (`refs/pull/*/head`) pointing
+         at the old commits, so a force-push alone leaves the old addresses reachable.
 - [ ] Check that `.env` is not tracked (`git ls-files | grep -i env` should show only `.env.example`).
 - [ ] License: MIT, with your name (already in `LICENSE`).
 - [ ] `local-llm-node` is **not** published with this repo: it contains details of your network.
