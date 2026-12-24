@@ -8,11 +8,18 @@ const DEFAULT: Recipe = {
   missing: 'median', scaling: 'standard', encoding: 'onehot',
 }
 
-const HELP: Record<string, string> = {
+export const SCALING_HELP: Record<string, string> = {
   standard: 'Subtracts the mean and divides by the standard deviation (mean 0, σ 1).',
   minmax: 'Maps each column to the range [0, 1].',
   robust: 'Uses the median and interquartile range, so outliers matter less.',
   none: 'Leaves the values as they are.',
+}
+
+export function ScalingOptions() {
+  return <>
+    <option value="standard">standardize (mean 0, spread 1)</option><option value="minmax">squeeze into 0 to 1</option>
+    <option value="robust">robust to outliers</option><option value="none">leave as they are</option>
+  </>
 }
 
 export function PreparePanel({ ds }: { ds: DatasetDetail }) {
@@ -59,9 +66,8 @@ export function PreparePanel({ ds }: { ds: DatasetDetail }) {
                 <option value="drop">drop those rows</option>
               </select></label>
             <label>Scaling
-              <select value={r.scaling} onChange={(e) => set('scaling', e.target.value)} title={HELP[r.scaling]}>
-                <option value="standard">standardize (mean 0, spread 1)</option><option value="minmax">squeeze into 0 to 1</option>
-                <option value="robust">robust to outliers</option><option value="none">leave as they are</option>
+              <select value={r.scaling} onChange={(e) => set('scaling', e.target.value)} title={SCALING_HELP[r.scaling]}>
+                <ScalingOptions />
               </select></label>
             <label>Category columns
               <select value={r.encoding} onChange={(e) => set('encoding', e.target.value)}>
@@ -79,7 +85,7 @@ export function PreparePanel({ ds }: { ds: DatasetDetail }) {
           {r.val > 0 && <span style={{ width: `${r.val * 100}%` }} className="s-val">validation {Math.round(r.val * 100)}%</span>}
           {r.test > 0 && <span style={{ width: `${r.test * 100}%` }} className="s-test">test {Math.round(r.test * 100)}%</span>}
         </div>
-        {tabular && <p className="muted small">Scaling: {HELP[r.scaling]}</p>}
+        {tabular && <p className="muted small">Scaling: {SCALING_HELP[r.scaling]}</p>}
         {error && <p className="error">{error}</p>}
         <button className="primary self-start" onClick={run} disabled={busy}>{busy ? 'Preparing…' : 'Show the result'}</button>
       </div>
