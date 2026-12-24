@@ -14,6 +14,7 @@ import {
   ArchView, FiltersView, GradientFlow, InspectView, LayerDetail, Mistakes, SamplesView,
   type FiltersMsg, type InspectMsg, type LayersMsg, type ProbeMsg, type SamplesMsg,
 } from '../components/NetViews'
+import { SCALING_HELP, ScalingOptions } from '../components/PreparePanel'
 import { RunActions } from '../components/RunActions'
 import { SchemaForm, schemaDefaults } from '../components/SchemaForm'
 import { SearchView, type TrialRec, type TrialsMsg } from '../components/SearchView'
@@ -43,6 +44,7 @@ export function Nets({ user }: { user: User }) {
   const [dsId, setDsId] = useState('')
   const [ds, setDs] = useState<DatasetDetail | null>(null)
   const [target, setTarget] = useState<string | null>(null)
+  const [scaling, setScaling] = useState('standard')
   const [graph, setGraph] = useState<NetGraph>(PRESETS[0].graph)
   const [trainSchema, setTrainSchema] = useState<Record<string, JsonSchemaProp> | null>(null)
   const [train, setTrain] = useState<Record<string, unknown>>({})
@@ -112,7 +114,7 @@ export function Nets({ user }: { user: User }) {
     }).catch(() => setDs(null))
   }, [dsId])
 
-  const recipe = useMemo(() => ds?.kind === 'tabular' ? { target } : {}, [ds, target])
+  const recipe = useMemo(() => ds?.kind === 'tabular' ? { target, scaling } : {}, [ds, target, scaling])
 
   // live shape inference while editing (debounced)
   useEffect(() => {
@@ -246,6 +248,7 @@ export function Nets({ user }: { user: User }) {
     for (const k of ['lr', 'weight_decay', 'optimizer', 'batch_size']) if (p[k] !== undefined) t2[k] = p[k]
     setGraph(g)
     setTrain(t2)
+    setScaling((r.config.recipe as { scaling?: string } | undefined)?.scaling ?? 'standard')
     setDsId(String(r.config.dataset))
     setLoadedFrom(null)
     setSide('setup')
@@ -256,7 +259,9 @@ export function Nets({ user }: { user: User }) {
   function loadRunConfig(r: Run) {
     setGraph(r.config.graph as NetGraph)
     setTrain((t) => ({ ...t, ...(r.config.train as Record<string, unknown>) }))
-    const tgt = (r.config.recipe as { target?: string } | undefined)?.target ?? null
+    const rec = r.config.recipe as { target?: string; scaling?: string } | undefined
+    const tgt = rec?.target ?? null
+    setScaling(rec?.scaling ?? 'standard')
     if (String(r.config.dataset) !== dsId) wantTarget.current = tgt
     else setTarget(tgt)
     setDsId(String(r.config.dataset))
@@ -269,7 +274,7 @@ export function Nets({ user }: { user: User }) {
     const p = PRESETS.find((x) => x.for === (ds?.kind === 'image' ? 'image' : 'tabular')) ?? PRESETS[0]
     setGraph(structuredClone(p.graph))
     if (trainSchema) setTrain({ ...schemaDefaults(trainSchema), ...p.train })
-    setMaxRows(null); setInitFrom(null); setLoadedFrom(null)
+    setMaxRows(null); setInitFrom(null); setLoadedFrom(null); setScaling('standard')
   }
 
   const dsName = (r: Run) => datasets.find((d) => d.id === r.config.dataset)?.name ?? String(r.config.dataset ?? '')
@@ -318,6 +323,14 @@ export function Nets({ user }: { user: User }) {
                     <select value={target ?? ''} onChange={(e) => setTarget(e.target.value || null)}>
                       <option value="">Choose a column</option>
                       {ds.profile.columns?.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
+                    </select>
+                  </label>
+                )}
+                {ds?.kind === 'tabular' && (
+                  <label>Scaling
+                    <select value={scaling} onChange={(e) => setScaling(e.target.value)}
+                      title={`${SCALING_HELP[scaling]} For columns that are already 0 or 1, leaving them as they are often works better.`}>
+                      <ScalingOptions />
                     </select>
                   </label>
                 )}
