@@ -329,7 +329,7 @@ export function Nets({ user }: { user: User }) {
                 {ds?.kind === 'tabular' && (
                   <label>Scaling
                     <select value={scaling} onChange={(e) => setScaling(e.target.value)}
-                      title={`${SCALING_HELP[scaling]} For columns that are already 0 or 1, leaving them as they are often works better.`}>
+                      title={`${SCALING_HELP[scaling]} If your columns are already 0 or 1, try leaving them as they are.`}>
                       <ScalingOptions />
                     </select>
                   </label>
